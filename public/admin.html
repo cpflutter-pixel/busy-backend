@@ -3,133 +3,339 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BUSY Admin Panel</title>
+  <title>FinBook Admin Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #f4f6fa;
+      --bg: #f8fafc;
+      --bg-accent: radial-gradient(circle at top right, rgba(37, 99, 235, 0.08), transparent 45%),
+                   radial-gradient(circle at bottom left, rgba(16, 185, 129, 0.06), transparent 40%);
       --surface: #ffffff;
-      --primary: #0a4d9c;
-      --primary-dark: #062b5b;
+      --surface-subtle: #f1f5f9;
+      --primary: #1d4ed8;
+      --primary-bright: #2563eb;
+      --primary-dark: #0f296b;
       --text: #0f172a;
       --muted: #64748b;
-      --border: #e6ebf2;
-      --success: #12945e;
-      --warning: #e07a00;
-      --error: #d92d46;
+      --border: #e2e8f0;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      --shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.08);
     }
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); }
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --bg-accent: radial-gradient(circle at top right, rgba(59, 130, 246, 0.14), transparent 45%),
+                   radial-gradient(circle at bottom left, rgba(16, 185, 129, 0.08), transparent 40%);
+      --surface: #111827;
+      --surface-subtle: #1e293b;
+      --primary: #3b82f6;
+      --primary-bright: #60a5fa;
+      --primary-dark: #0f172a;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #1e293b;
+      --shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.45);
+    }
+    * { box-sizing: border-box; font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      background-image: var(--bg-accent);
+      color: var(--text);
+      transition: background 0.2s ease, color 0.2s ease;
+    }
     header {
-      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(14px);
+      background: linear-gradient(135deg, rgba(15, 41, 107, 0.96), rgba(29, 78, 216, 0.94));
       color: #fff;
-      padding: 16px 24px;
+      padding: 14px 28px;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
     }
-    header h1 { margin: 0; font-size: 20px; }
-    .container { max-width: 1200px; margin: 24px auto; padding: 0 16px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      display: grid;
+      place-items: center;
+    }
+    header h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+    header small { opacity: 0.82; font-size: 12px; display: block; }
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+    .container { max-width: 1280px; margin: 28px auto; padding: 0 20px; }
+
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px;
-      margin-bottom: 16px;
+      border-radius: 18px;
+      padding: 22px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
     }
+    .login-wrap {
+      max-width: 440px;
+      margin: 64px auto;
+      text-align: center;
+    }
+    .login-wrap h3 { margin: 12px 0 6px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+    .login-form { display: flex; flex-direction: column; gap: 12px; margin-top: 18px; }
+    .login-form input { width: 100%; margin: 0; }
+
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      gap: 12px;
-      margin-bottom: 20px;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
     }
-    .kpi-title { font-size: 12px; color: var(--muted); font-weight: 600; }
-    .kpi-val { font-size: 24px; font-weight: 700; margin-top: 6px; color: var(--primary); }
-    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
-    .tab {
+    .grid .card {
+      margin-bottom: 0;
+      padding: 18px;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.18s ease, border-color 0.18s ease;
+    }
+    .grid .card::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--primary), var(--success));
+      opacity: 0.85;
+    }
+    .grid .card:hover { transform: translateY(-2px); border-color: var(--primary); }
+    .kpi-title {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .kpi-val {
+      font-size: 26px;
+      font-weight: 800;
+      margin-top: 8px;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .tabs {
+      display: inline-flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      background: var(--surface-subtle);
+      padding: 5px;
+      border-radius: 14px;
       border: 1px solid var(--border);
-      background: var(--surface);
-      padding: 8px 14px;
+    }
+    .tab {
+      border: none;
+      background: transparent;
+      padding: 8px 16px;
       border-radius: 10px;
       cursor: pointer;
       font-weight: 600;
+      font-size: 13px;
       color: var(--muted);
+      transition: all 0.15s ease;
     }
-    .tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-    table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
-    th { font-size: 12px; color: var(--muted); text-transform: uppercase; }
+    .tab:hover { color: var(--text); }
+    .tab.active {
+      background: var(--surface);
+      color: var(--primary);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+    }
+    .search-box {
+      padding: 9px 14px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      width: 240px;
+      outline: none;
+    }
+    .search-box:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { text-align: left; padding: 13px 14px; border-bottom: 1px solid var(--border); }
+    th {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 700;
+      background: var(--surface-subtle);
+    }
+    tbody tr:hover { background: var(--surface-subtle); }
+    tbody tr:last-child td { border-bottom: none; }
+
     .btn {
       border: none;
-      padding: 6px 10px;
-      border-radius: 8px;
+      padding: 7px 12px;
+      border-radius: 9px;
       cursor: pointer;
       font-size: 12px;
       font-weight: 600;
       margin-right: 4px;
+      transition: opacity 0.15s ease, transform 0.1s ease;
     }
-    .btn-primary { background: var(--primary); color: #fff; }
+    .btn:hover { opacity: 0.92; }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: linear-gradient(135deg, var(--primary), var(--primary-bright)); color: #fff; }
     .btn-success { background: var(--success); color: #fff; }
     .btn-danger { background: var(--error); color: #fff; }
-    .btn-outline { background: transparent; border: 1px solid #fff; color: #fff; }
+    .btn-outline {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #fff;
+      padding: 7px 13px;
+    }
+
     .badge {
-      padding: 3px 8px;
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
       border-radius: 999px;
       font-size: 11px;
       font-weight: 700;
-      background: #e2e8f0;
+      letter-spacing: 0.02em;
+      background: var(--surface-subtle);
+      color: var(--muted);
     }
-    .badge-approved, .badge-synced { background: #dcfce7; color: var(--success); }
-    .badge-pending, .badge-unsynced { background: #fef3c7; color: var(--warning); }
-    .badge-rejected, .badge-cancelled { background: #fee2e2; color: var(--error); }
+    .badge-approved, .badge-synced { background: rgba(16, 185, 129, 0.14); color: var(--success); }
+    .badge-pending, .badge-unsynced { background: rgba(245, 158, 11, 0.16); color: var(--warning); }
+    .badge-rejected, .badge-cancelled { background: rgba(239, 68, 68, 0.14); color: var(--error); }
+
     input {
-      padding: 10px 12px;
+      padding: 11px 14px;
       border: 1px solid var(--border);
-      border-radius: 10px;
-      width: 260px;
-      margin-right: 8px;
+      border-radius: 12px;
+      background: var(--surface-subtle);
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
     }
+    input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15); }
     .hidden { display: none; }
-    .table-wrap { overflow-x: auto; }
+    .table-wrap { overflow-x: auto; padding: 0; }
+    @media (max-width: 640px) {
+      header { padding: 12px 16px; }
+      .search-box { width: 100%; }
+    }
   </style>
 </head>
 <body>
   <header>
-    <div>
-      <h1>BUSY Admin Panel</h1>
-      <small>MongoDB Atlas Live Console</small>
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <rect x="4" y="3" width="16" height="18" rx="3" stroke="#fff" stroke-width="2"/>
+          <path d="M8 8h8M8 12h8M8 16h5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="17.5" cy="16.5" r="3" fill="#10b981"/>
+        </svg>
+      </div>
+      <div>
+        <h1>FinBook Admin Console</h1>
+        <small>Live Cloud Accounting &amp; Sync</small>
+      </div>
     </div>
-    <div>
+    <div class="header-actions">
+      <button id="themeToggle" class="btn btn-outline" type="button">Theme</button>
       <button id="refreshBtn" class="btn btn-outline hidden">Refresh</button>
       <button id="logoutBtn" class="btn btn-outline hidden">Sign Out</button>
     </div>
   </header>
 
   <div class="container">
-    <div id="loginBox" class="card">
-      <h3>Admin Sign In</h3>
-      <p style="color: var(--muted); font-size: 14px;">Enter your Admin Key (default: <code>busy-admin-2026</code> or your Render <code>ADMIN_KEY</code>).</p>
-      <input id="adminKeyInput" type="password" placeholder="Admin Key" />
-      <button id="loginBtn" class="btn btn-primary" style="padding: 10px 16px;">Sign In</button>
-      <p id="loginError" style="color: var(--error); font-size: 13px;"></p>
+    <div id="loginBox" class="card login-wrap">
+      <div style="display:inline-grid;place-items:center;width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,#0f296b,#2563eb);color:#fff;margin:0 auto;">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+          <rect x="4" y="3" width="16" height="18" rx="3" stroke="#fff" stroke-width="2"/>
+          <path d="M8 8h8M8 12h8M8 16h5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <h3>FinBook Admin Sign In</h3>
+      <p style="color: var(--muted); font-size: 13.5px; margin: 0;">Enter your Admin Key to manage companies, vouchers, and approvals.</p>
+      <div class="login-form">
+        <input id="adminKeyInput" type="password" placeholder="Enter Admin Key" />
+        <button id="loginBtn" class="btn btn-primary" style="padding: 12px 16px; font-size: 14px; margin: 0;">Sign In to Console</button>
+      </div>
+      <p id="loginError" style="color: var(--error); font-size: 13px; margin-top: 10px;"></p>
     </div>
 
     <div id="dashboardBox" class="hidden">
       <div class="grid" id="kpiGrid"></div>
 
-      <div class="tabs">
-        <button class="tab active" data-tab="vouchers">Vouchers</button>
-        <button class="tab" data-tab="parties">Parties</button>
-        <button class="tab" data-tab="items">Items</button>
-        <button class="tab" data-tab="companies">Companies</button>
-        <button class="tab" data-tab="users">Users</button>
+      <div class="toolbar">
+        <div class="tabs">
+          <button class="tab active" data-tab="vouchers">Vouchers</button>
+          <button class="tab" data-tab="parties">Parties</button>
+          <button class="tab" data-tab="items">Items</button>
+          <button class="tab" data-tab="companies">Companies</button>
+          <button class="tab" data-tab="users">Users</button>
+        </div>
+        <input id="tableSearch" class="search-box" type="search" placeholder="Filter current table..." />
       </div>
 
       <div class="card table-wrap">
-        <div id="tableContainer">Loading...</div>
+        <div id="tableContainer" style="padding: 18px;">Loading...</div>
       </div>
     </div>
   </div>
 
+  <script>
+    (function () {
+      const saved = localStorage.getItem('finbook_admin_theme');
+      if (saved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+      const btn = document.getElementById('themeToggle');
+      const syncLabel = () => {
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        btn.textContent = isDark ? 'Light' : 'Dark';
+      };
+      syncLabel();
+      btn.addEventListener('click', () => {
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        if (isDark) {
+          document.documentElement.removeAttribute('data-theme');
+          localStorage.setItem('finbook_admin_theme', 'light');
+        } else {
+          document.documentElement.setAttribute('data-theme', 'dark');
+          localStorage.setItem('finbook_admin_theme', 'dark');
+        }
+        syncLabel();
+      });
+
+      const searchInput = document.getElementById('tableSearch');
+      searchInput.addEventListener('input', () => {
+        const q = searchInput.value.trim().toLowerCase();
+        const rows = document.querySelectorAll('#tableContainer tbody tr');
+        rows.forEach((tr) => {
+          tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+        });
+      });
+    })();
+  </script>
   <script src="/admin.js"></script>
 </body>
 </html>
