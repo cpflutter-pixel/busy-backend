@@ -1,10 +1,26 @@
 const express = require('express');
 
+const AppConfig = require('../models/AppConfig');
 const Notification = require('../models/Notification');
 const UserRights = require('../models/UserRights');
 const { requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
+
+// Public GET /api/v1/settings/app-config (App Version, Terms, Support, Maintenance)
+router.get('/app-config', async (_req, res, next) => {
+  try {
+    const doc = await AppConfig.findOneAndUpdate(
+      { key: 'global' },
+      { $setOnInsert: { key: 'global' } },
+      { upsert: true, new: true }
+    ).lean();
+    res.json({ data: doc });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.use(requireAuth);
 
 // GET /api/v1/settings/user-rights

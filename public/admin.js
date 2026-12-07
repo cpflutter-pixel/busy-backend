@@ -131,11 +131,108 @@ function renderTable(tab, rows) {
   }
 }
 
+function renderAppConfigForm(cfg) {
+  tableContainer.innerHTML = `
+    <form id="appConfigForm">
+      <div class="settings-grid">
+        <div class="field">
+          <label>App Name</label>
+          <input name="appName" value="${cfg.appName || 'FinBook'}" />
+        </div>
+        <div class="field">
+          <label>App Version</label>
+          <input name="appVersion" value="${cfg.appVersion || '1.0.0'}" />
+        </div>
+        <div class="field">
+          <label>Min Supported Version</label>
+          <input name="minSupportedVersion" value="${cfg.minSupportedVersion || '1.0.0'}" />
+        </div>
+        <div class="field">
+          <label>Support Email</label>
+          <input name="supportEmail" value="${cfg.supportEmail || ''}" />
+        </div>
+        <div class="field">
+          <label>Support Phone</label>
+          <input name="supportPhone" value="${cfg.supportPhone || ''}" />
+        </div>
+        <div class="field">
+          <label>Share App Message</label>
+          <input name="shareMessage" value="${cfg.shareMessage || ''}" />
+        </div>
+      </div>
+      <div class="settings-grid" style="margin-top: 12px;">
+        <label class="toggle-row">
+          <input type="checkbox" name="forceUpdate" ${cfg.forceUpdate ? 'checked' : ''} />
+          <span>Force App Update</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" name="maintenanceMode" ${cfg.maintenanceMode ? 'checked' : ''} />
+          <span>Maintenance Mode</span>
+        </label>
+      </div>
+      <div class="field" style="margin-top: 10px;">
+        <label>Maintenance Message</label>
+        <input name="maintenanceMessage" value="${cfg.maintenanceMessage || ''}" />
+      </div>
+      <div class="field" style="margin-top: 14px;">
+        <label>About FinBook</label>
+        <textarea name="aboutText" rows="3">${cfg.aboutText || ''}</textarea>
+      </div>
+      <div class="field" style="margin-top: 14px;">
+        <label>Terms &amp; Conditions</label>
+        <textarea name="termsAndConditions" rows="5">${cfg.termsAndConditions || ''}</textarea>
+      </div>
+      <div class="field" style="margin-top: 14px;">
+        <label>Privacy Policy</label>
+        <textarea name="privacyPolicy" rows="3">${cfg.privacyPolicy || ''}</textarea>
+      </div>
+      <div style="margin-top: 16px; display:flex; align-items:center; gap:12px;">
+        <button type="submit" class="btn btn-primary" style="padding: 10px 18px; font-size: 13.5px;">Save App Settings</button>
+        <span id="cfgSaveMsg" style="font-size: 13px; color: var(--success); font-weight: 600;"></span>
+      </div>
+    </form>
+  `;
+
+  document.getElementById('appConfigForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const msg = document.getElementById('cfgSaveMsg');
+    msg.style.color = 'var(--muted)';
+    msg.textContent = 'Saving...';
+    const payload = {
+      appName: form.appName.value.trim(),
+      appVersion: form.appVersion.value.trim(),
+      minSupportedVersion: form.minSupportedVersion.value.trim(),
+      supportEmail: form.supportEmail.value.trim(),
+      supportPhone: form.supportPhone.value.trim(),
+      shareMessage: form.shareMessage.value.trim(),
+      forceUpdate: form.forceUpdate.checked,
+      maintenanceMode: form.maintenanceMode.checked,
+      maintenanceMessage: form.maintenanceMessage.value.trim(),
+      aboutText: form.aboutText.value.trim(),
+      termsAndConditions: form.termsAndConditions.value.trim(),
+      privacyPolicy: form.privacyPolicy.value.trim(),
+    };
+    try {
+      await api('/app-config', { method: 'PUT', body: JSON.stringify(payload) });
+      msg.style.color = 'var(--success)';
+      msg.textContent = 'Saved successfully! App will reflect changes.';
+    } catch (err) {
+      msg.style.color = 'var(--error)';
+      msg.textContent = err.message;
+    }
+  });
+}
+
 async function loadTab(tab) {
   currentTab = tab;
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   tableContainer.innerHTML = 'Loading...';
   const res = await api(`/${tab}`);
+  if (tab === 'app-config') {
+    renderAppConfigForm(res.data || {});
+    return;
+  }
   renderTable(tab, res.data || []);
 }
 

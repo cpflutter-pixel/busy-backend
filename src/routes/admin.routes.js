@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const express = require('express');
 
+const AppConfig = require('../models/AppConfig');
 const Company = require('../models/Company');
 const Item = require('../models/Item');
 const Party = require('../models/Party');
@@ -185,6 +186,54 @@ router.patch('/:entityType/:id/status', async (req, res, next) => {
     const updated = await Model.findByIdAndUpdate(id, update, { new: true });
     if (!updated) throw new ApiError(404, 'Record not found', 'NOT_FOUND');
     res.json({ data: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/v1/admin/app-config
+router.get('/app-config', async (_req, res, next) => {
+  try {
+    const doc = await AppConfig.findOneAndUpdate(
+      { key: 'global' },
+      { $setOnInsert: { key: 'global' } },
+      { upsert: true, new: true }
+    ).lean();
+    res.json({ data: doc });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PUT /api/v1/admin/app-config
+router.put('/app-config', async (req, res, next) => {
+  try {
+    const allowed = [
+      'appName',
+      'appVersion',
+      'minSupportedVersion',
+      'forceUpdate',
+      'maintenanceMode',
+      'maintenanceMessage',
+      'supportEmail',
+      'supportPhone',
+      'aboutText',
+      'termsAndConditions',
+      'privacyPolicy',
+      'shareMessage',
+    ];
+    const update = {};
+    for (const field of allowed) {
+      if (req.body[field] !== undefined) {
+        update[field] = req.body[field];
+      }
+    }
+    const doc = await AppConfig.findOneAndUpdate(
+      { key: 'global' },
+      { $set: update },
+      { upsert: true, new: true }
+    ).lean();
+    res.json({ data: doc });
   } catch (err) {
     next(err);
   }
