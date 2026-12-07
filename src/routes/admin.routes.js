@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const express = require('express');
 
 const Company = require('../models/Company');
@@ -9,17 +10,75 @@ const { ApiError } = require('../middleware/errorHandler');
 
 const router = express.Router();
 
-function requireAdmin(req, res, next) {
-  const expectedKey = process.env.ADMIN_KEY || 'busy-admin-2026';
-  const providedKey = req.headers['x-admin-key'] || req.query.key;
-  if (providedKey !== expectedKey) {
+function getAdminSecret() {
+  return process.env.JWT_SECRET || 'finbook-admin-secret-2026';
+}
+
+function signAdminToken(username) {
+  const payload = Buffer.from(
+    JSON.stringify({ username, iat: Date.now() }),
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getAdminSecret())
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyAdminToken(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return false;
+  const [payload, sig] = token.split('.');
+  const expected = crypto
+    .createHmac('sha256', getAdminSecret())
+    .update(payload)
+    .digest('base64url');
+  if (sig.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
+}
+
+// POST /api/v1/admin/login
+router.post('/login', (req, res) => {
+  const username = String(req.body?.username || '').trim();
+  const password = String(req.body?.password || '');
+  const expectedUser = process.env.ADMIN_USERNAME || 'admin';
+  const expectedPass = process.env.ADMIN_PASSWORD || '123456';
+
+  if (username !== expectedUser || password !== expectedPass) {
     return res.status(401).json({
       success: false,
       code: 'ADMIN_AUTH_ERROR',
-      message: 'Invalid admin key.',
+      message: 'Invalid username or password.',
     });
   }
-  return next();
+
+  return res.json({
+    success: true,
+    token: signAdminToken(username),
+    username,
+  });
+});
+
+function requireAdmin(req, res, next) {
+  const authHeader = req.headers.authorization || '';
+  const bearerToken = authHeader.startsWith('Bearer ')
+    ? authHeader.slice(7).trim()
+    : '';
+  const token = req.headers['x-admin-token'] || bearerToken;
+  if (verifyAdminToken(token)) {
+    return next();
+  }
+
+  const expectedKey = process.env.ADMIN_KEY || 'busy-admin-2026';
+  const providedKey = req.headers['x-admin-key'] || req.query.key;
+  if (providedKey === expectedKey) {
+    return next();
+  }
+
+  return res.status(401).json({
+    success: false,
+    code: 'ADMIN_AUTH_ERROR',
+    message: 'Session expired. Please sign in again.',
+  });
 }
 
 router.use(requireAdmin);

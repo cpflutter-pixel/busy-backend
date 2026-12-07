@@ -1,16 +1,18 @@
-const STORAGE_KEY = 'busy_admin_key';
+const STORAGE_KEY = 'finbook_admin_token';
 let currentTab = 'vouchers';
 
 const loginBox = document.getElementById('loginBox');
 const dashboardBox = document.getElementById('dashboardBox');
-const adminKeyInput = document.getElementById('adminKeyInput');
+const loginForm = document.getElementById('loginForm');
+const adminUsernameInput = document.getElementById('adminUsernameInput');
+const adminPasswordInput = document.getElementById('adminPasswordInput');
 const loginError = document.getElementById('loginError');
 const refreshBtn = document.getElementById('refreshBtn');
 const logoutBtn = document.getElementById('logoutBtn');
 const kpiGrid = document.getElementById('kpiGrid');
 const tableContainer = document.getElementById('tableContainer');
 
-function getKey() {
+function getToken() {
   return localStorage.getItem(STORAGE_KEY) || '';
 }
 
@@ -19,7 +21,7 @@ async function api(path, options = {}) {
     ...options,
     headers: {
       'Content-Type': 'application/json',
-      'x-admin-key': getKey(),
+      'x-admin-token': getToken(),
       ...(options.headers || {}),
     },
   });
@@ -123,7 +125,7 @@ function renderTable(tab, rows) {
       <thead><tr><th>Identifier</th><th>Name</th><th>Created</th></tr></thead>
       <tbody>${rows.map((r) => `<tr>
         <td><b>${r.identifier}</b></td>
-        <td>${r.name || 'BUSY User'}</td>
+        <td>${r.name || 'FinBook User'}</td>
         <td>${new Date(r.createdAt).toLocaleDateString()}</td>
       </tr>`).join('')}</tbody></table>`;
   }
@@ -155,9 +157,29 @@ async function tryUnlock() {
   }
 }
 
-document.getElementById('loginBtn').addEventListener('click', () => {
-  localStorage.setItem(STORAGE_KEY, adminKeyInput.value.trim());
-  tryUnlock();
+async function signIn() {
+  loginError.textContent = '';
+  try {
+    const res = await fetch('/api/v1/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: adminUsernameInput.value.trim(),
+        password: adminPasswordInput.value,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || 'Invalid credentials');
+    localStorage.setItem(STORAGE_KEY, data.token);
+    await tryUnlock();
+  } catch (err) {
+    loginError.textContent = err.message;
+  }
+}
+
+loginForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  signIn();
 });
 
 refreshBtn.addEventListener('click', refreshAll);
@@ -183,4 +205,4 @@ tableContainer.addEventListener('click', (e) => {
   if (action === 'sync') updateStatus(entityType, id, { syncStatus: 'synced' });
 });
 
-if (getKey()) tryUnlock();
+if (getToken()) tryUnlock();

@@ -276,11 +276,12 @@
         </svg>
       </div>
       <h3>FinBook Admin Sign In</h3>
-      <p style="color: var(--muted); font-size: 13.5px; margin: 0;">Enter your Admin Key to manage companies, vouchers, and approvals.</p>
-      <div class="login-form">
-        <input id="adminKeyInput" type="password" placeholder="Enter Admin Key" />
-        <button id="loginBtn" class="btn btn-primary" style="padding: 12px 16px; font-size: 14px; margin: 0;">Sign In to Console</button>
-      </div>
+      <p style="color: var(--muted); font-size: 13.5px; margin: 0;">Sign in with your administrator credentials to manage FinBook.</p>
+      <form id="loginForm" class="login-form">
+        <input id="adminUsernameInput" type="text" placeholder="Username" autocomplete="username" required />
+        <input id="adminPasswordInput" type="password" placeholder="Password" autocomplete="current-password" required />
+        <button id="loginBtn" type="submit" class="btn btn-primary" style="padding: 12px 16px; font-size: 14px; margin: 0;">Sign In to Console</button>
+      </form>
       <p id="loginError" style="color: var(--error); font-size: 13px; margin-top: 10px;"></p>
     </div>
 
