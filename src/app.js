@@ -1,3 +1,4 @@
+const path = require('path');
 const cors = require('cors');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
@@ -5,6 +6,7 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
+const adminRoutes = require('./routes/admin.routes');
 const authRoutes = require('./routes/auth.routes');
 const companyRoutes = require('./routes/company.routes');
 const dashboardRoutes = require('./routes/dashboard.routes');
@@ -28,10 +30,17 @@ app.use(
   })
 );
 
+app.use(express.static(path.join(__dirname, '..', 'public')));
+
 app.get('/health', (_req, res) => {
   res.json({ ok: true, service: 'busy-backend', timestamp: new Date().toISOString() });
 });
 
+app.get('/admin', (_req, res) => {
+  res.sendFile(path.join(__dirname, '..', 'public', 'admin.html'));
+});
+
+app.use('/api/v1/admin', adminRoutes);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/companies', companyRoutes);
 app.use('/api/v1/dashboard', dashboardRoutes);
