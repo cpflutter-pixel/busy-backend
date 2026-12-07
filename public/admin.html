@@ -4,345 +4,265 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FinBook Admin Console</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <style>
-    :root {
-      --bg: #f8fafc;
-      --bg-accent: radial-gradient(circle at top right, rgba(37, 99, 235, 0.08), transparent 45%),
-                   radial-gradient(circle at bottom left, rgba(16, 185, 129, 0.06), transparent 40%);
-      --surface: #ffffff;
-      --surface-subtle: #f1f5f9;
-      --primary: #1d4ed8;
-      --primary-bright: #2563eb;
-      --primary-dark: #0f296b;
-      --text: #0f172a;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --success: #10b981;
-      --warning: #f59e0b;
-      --error: #ef4444;
-      --shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.08);
-    }
-    [data-theme="dark"] {
-      --bg: #0b1120;
-      --bg-accent: radial-gradient(circle at top right, rgba(59, 130, 246, 0.14), transparent 45%),
-                   radial-gradient(circle at bottom left, rgba(16, 185, 129, 0.08), transparent 40%);
-      --surface: #111827;
-      --surface-subtle: #1e293b;
-      --primary: #3b82f6;
-      --primary-bright: #60a5fa;
-      --primary-dark: #0f172a;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --border: #1e293b;
-      --shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.45);
-    }
-    * { box-sizing: border-box; font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      background: var(--bg);
-      background-image: var(--bg-accent);
-      color: var(--text);
-      transition: background 0.2s ease, color 0.2s ease;
-    }
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 20;
-      backdrop-filter: blur(14px);
-      background: linear-gradient(135deg, rgba(15, 41, 107, 0.96), rgba(29, 78, 216, 0.94));
-      color: #fff;
-      padding: 14px 28px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-    }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .brand-logo {
-      width: 38px;
-      height: 38px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.14);
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      display: grid;
-      place-items: center;
-    }
-    header h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
-    header small { opacity: 0.82; font-size: 12px; display: block; }
-    .header-actions { display: flex; align-items: center; gap: 8px; }
-    .container { max-width: 1280px; margin: 28px auto; padding: 0 20px; }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 22px;
-      margin-bottom: 18px;
-      box-shadow: var(--shadow);
-    }
-    .login-wrap {
-      max-width: 440px;
-      margin: 64px auto;
-      text-align: center;
-    }
-    .login-wrap h3 { margin: 12px 0 6px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
-    .login-form { display: flex; flex-direction: column; gap: 12px; margin-top: 18px; }
-    .login-form input { width: 100%; margin: 0; }
-
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-      gap: 14px;
-      margin-bottom: 22px;
-    }
-    .grid .card {
-      margin-bottom: 0;
-      padding: 18px;
-      position: relative;
-      overflow: hidden;
-      transition: transform 0.18s ease, border-color 0.18s ease;
-    }
-    .grid .card::before {
-      content: "";
-      position: absolute;
-      top: 0; left: 0; right: 0;
-      height: 3px;
-      background: linear-gradient(90deg, var(--primary), var(--success));
-      opacity: 0.85;
-    }
-    .grid .card:hover { transform: translateY(-2px); border-color: var(--primary); }
-    .kpi-title {
-      font-size: 12px;
-      color: var(--muted);
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-    .kpi-val {
-      font-size: 26px;
-      font-weight: 800;
-      margin-top: 8px;
-      color: var(--text);
-      font-variant-numeric: tabular-nums;
-      letter-spacing: -0.02em;
-    }
-
-    .toolbar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin-bottom: 16px;
-    }
-    .tabs {
-      display: inline-flex;
-      gap: 6px;
-      flex-wrap: wrap;
-      background: var(--surface-subtle);
-      padding: 5px;
-      border-radius: 14px;
-      border: 1px solid var(--border);
-    }
-    .tab {
-      border: none;
-      background: transparent;
-      padding: 8px 16px;
-      border-radius: 10px;
-      cursor: pointer;
-      font-weight: 600;
-      font-size: 13px;
-      color: var(--muted);
-      transition: all 0.15s ease;
-    }
-    .tab:hover { color: var(--text); }
-    .tab.active {
-      background: var(--surface);
-      color: var(--primary);
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
-    }
-    .search-box {
-      padding: 9px 14px;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      background: var(--surface);
-      color: var(--text);
-      font-size: 13px;
-      width: 240px;
-      outline: none;
-    }
-    .search-box:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15); }
-
-    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-    th, td { text-align: left; padding: 13px 14px; border-bottom: 1px solid var(--border); }
-    th {
-      font-size: 11px;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      font-weight: 700;
-      background: var(--surface-subtle);
-    }
-    tbody tr:hover { background: var(--surface-subtle); }
-    tbody tr:last-child td { border-bottom: none; }
-
-    .btn {
-      border: none;
-      padding: 7px 12px;
-      border-radius: 9px;
-      cursor: pointer;
-      font-size: 12px;
-      font-weight: 600;
-      margin-right: 4px;
-      transition: opacity 0.15s ease, transform 0.1s ease;
-    }
-    .btn:hover { opacity: 0.92; }
-    .btn:active { transform: scale(0.98); }
-    .btn-primary { background: linear-gradient(135deg, var(--primary), var(--primary-bright)); color: #fff; }
-    .btn-success { background: var(--success); color: #fff; }
-    .btn-danger { background: var(--error); color: #fff; }
-    .btn-outline {
-      background: rgba(255, 255, 255, 0.12);
-      border: 1px solid rgba(255, 255, 255, 0.28);
-      color: #fff;
-      padding: 7px 13px;
-    }
-
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.02em;
-      background: var(--surface-subtle);
-      color: var(--muted);
-    }
-    .badge-approved, .badge-synced { background: rgba(16, 185, 129, 0.14); color: var(--success); }
-    .badge-pending, .badge-unsynced { background: rgba(245, 158, 11, 0.16); color: var(--warning); }
-    .badge-rejected, .badge-cancelled { background: rgba(239, 68, 68, 0.14); color: var(--error); }
-
-    input, textarea {
-      padding: 11px 14px;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      background: var(--surface-subtle);
-      color: var(--text);
-      font-size: 14px;
-      outline: none;
-      width: 100%;
-    }
-    input:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15); }
-    .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
-    .field label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
-    .toggle-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
-    .toggle-row input { width: auto; }
-    .hidden { display: none; }
-    .table-wrap { overflow-x: auto; padding: 0; }
-    @media (max-width: 640px) {
-      header { padding: 12px 16px; }
-      .search-box { width: 100%; }
-    }
-  </style>
+  <link rel="stylesheet" href="/admin.css" />
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <div class="brand-logo" aria-hidden="true">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-          <rect x="4" y="3" width="16" height="18" rx="3" stroke="#fff" stroke-width="2"/>
-          <path d="M8 8h8M8 12h8M8 16h5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
-          <circle cx="17.5" cy="16.5" r="3" fill="#10b981"/>
-        </svg>
-      </div>
-      <div>
-        <h1>FinBook Admin Console</h1>
-        <small>Live Cloud Accounting &amp; Sync</small>
-      </div>
-    </div>
-    <div class="header-actions">
-      <button id="themeToggle" class="btn btn-outline" type="button">Theme</button>
-      <button id="refreshBtn" class="btn btn-outline hidden">Refresh</button>
-      <button id="logoutBtn" class="btn btn-outline hidden">Sign Out</button>
-    </div>
-  </header>
-
-  <div class="container">
-    <div id="loginBox" class="card login-wrap">
-      <div style="display:inline-grid;place-items:center;width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,#0f296b,#2563eb);color:#fff;margin:0 auto;">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
-          <rect x="4" y="3" width="16" height="18" rx="3" stroke="#fff" stroke-width="2"/>
-          <path d="M8 8h8M8 12h8M8 16h5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
-        </svg>
-      </div>
-      <h3>FinBook Admin Sign In</h3>
-      <p style="color: var(--muted); font-size: 13.5px; margin: 0;">Sign in with your administrator credentials to manage FinBook.</p>
-      <form id="loginForm" class="login-form">
-        <input id="adminUsernameInput" type="text" placeholder="Username" autocomplete="username" required />
-        <input id="adminPasswordInput" type="password" placeholder="Password" autocomplete="current-password" required />
-        <button id="loginBtn" type="submit" class="btn btn-primary" style="padding: 12px 16px; font-size: 14px; margin: 0;">Sign In to Console</button>
-      </form>
-      <p id="loginError" style="color: var(--error); font-size: 13px; margin-top: 10px;"></p>
-    </div>
-
-    <div id="dashboardBox" class="hidden">
-      <div class="grid" id="kpiGrid"></div>
-
-      <div class="toolbar">
-        <div class="tabs">
-          <button class="tab active" data-tab="vouchers">Vouchers</button>
-          <button class="tab" data-tab="parties">Parties</button>
-          <button class="tab" data-tab="items">Items</button>
-          <button class="tab" data-tab="companies">Companies</button>
-          <button class="tab" data-tab="users">Users</button>
-          <button class="tab" data-tab="app-config">App Settings</button>
+  <!-- Auth Screen -->
+  <div id="loginBox" class="auth-shell">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="4" y="3" width="16" height="18" rx="3" />
+            <path d="M8 8h8M8 12h8M8 16h5" stroke-linecap="round" />
+          </svg>
         </div>
-        <input id="tableSearch" class="search-box" type="search" placeholder="Filter current table..." />
+        <div>
+          <h1>FinBook</h1>
+          <span>Enterprise Accounting Console</span>
+        </div>
       </div>
-
-      <div class="card table-wrap">
-        <div id="tableContainer" style="padding: 18px;">Loading...</div>
-      </div>
+      <h2 class="auth-title">Sign in to Admin</h2>
+      <p class="auth-sub">Manage companies, vouchers, masters, analytics, and app settings.</p>
+      <form id="loginForm" class="field" style="display:flex;flex-direction:column;gap:14px;">
+        <div class="field">
+          <label for="adminUsernameInput">Username</label>
+          <input id="adminUsernameInput" type="text" placeholder="admin" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="adminPasswordInput">Password</label>
+          <input id="adminPasswordInput" type="password" placeholder="••••••" autocomplete="current-password" required />
+        </div>
+        <button id="loginBtn" type="submit" class="btn btn-primary" style="width:100%;height:40px;">Sign In</button>
+      </form>
+      <p id="loginError" style="color:var(--error);font-size:12.5px;margin:12px 0 0;"></p>
     </div>
   </div>
 
-  <script>
-    (function () {
-      const saved = localStorage.getItem('finbook_admin_theme');
-      if (saved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
-      const btn = document.getElementById('themeToggle');
-      const syncLabel = () => {
-        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-        btn.textContent = isDark ? 'Light' : 'Dark';
-      };
-      syncLabel();
-      btn.addEventListener('click', () => {
-        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-        if (isDark) {
-          document.documentElement.removeAttribute('data-theme');
-          localStorage.setItem('finbook_admin_theme', 'light');
-        } else {
-          document.documentElement.setAttribute('data-theme', 'dark');
-          localStorage.setItem('finbook_admin_theme', 'dark');
-        }
-        syncLabel();
-      });
+  <!-- Main Admin Shell -->
+  <div id="dashboardBox" class="app-shell hidden">
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-brand">
+          <div class="brand-mark" style="width:32px;height:32px;border-radius:8px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <rect x="4" y="3" width="16" height="18" rx="3" />
+              <path d="M8 8h8M8 12h8M8 16h5" stroke-linecap="round" />
+            </svg>
+          </div>
+          <div>
+            <strong>FinBook</strong>
+            <span style="display:block;font-size:11px;color:var(--muted);">Admin v1.0</span>
+          </div>
+        </div>
+        <button id="collapseSidebarBtn" class="icon-btn" type="button" title="Toggle sidebar" style="width:28px;height:28px;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+      </div>
 
-      const searchInput = document.getElementById('tableSearch');
-      searchInput.addEventListener('input', () => {
-        const q = searchInput.value.trim().toLowerCase();
-        const rows = document.querySelectorAll('#tableContainer tbody tr');
-        rows.forEach((tr) => {
-          tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none';
-        });
-      });
-    })();
-  </script>
+      <nav class="sidebar-nav">
+        <div class="nav-section-title">Overview</div>
+        <button class="nav-item active" data-nav="dashboard" title="Dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          <span class="nav-label">Dashboard</span>
+        </button>
+        <button class="nav-item" data-nav="analytics" title="Analytics">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+          <span class="nav-label">Analytics</span>
+        </button>
+
+        <div class="nav-section-title">Management</div>
+        <button class="nav-item" data-nav="vouchers" title="Vouchers &amp; Orders">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16l4-2 4 2 4-2 4 2V8z"/><path d="M14 2v6h6"/></svg>
+          <span class="nav-label">Vouchers &amp; Orders</span>
+          <span id="navPendingBadge" class="nav-badge hidden">0</span>
+        </button>
+        <button class="nav-item" data-nav="parties" title="Parties &amp; Ledgers">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span class="nav-label">Parties &amp; Ledgers</span>
+        </button>
+        <button class="nav-item" data-nav="items" title="Products &amp; Stock">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+          <span class="nav-label">Products &amp; Stock</span>
+        </button>
+        <button class="nav-item" data-nav="companies" title="Companies">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>
+          <span class="nav-label">Companies</span>
+        </button>
+        <button class="nav-item" data-nav="users" title="Users">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>
+          <span class="nav-label">Users</span>
+        </button>
+
+        <div class="nav-section-title">System</div>
+        <button class="nav-item" data-nav="app-config" title="App Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="nav-label">App Settings</span>
+        </button>
+        <button class="nav-item" data-nav="help" title="Help &amp; Support">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+          <span class="nav-label">Help &amp; Support</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="logoutBtn" class="nav-item" type="button" style="color:var(--error);">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span class="nav-label">Sign Out</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="mobileMenuBtn" class="icon-btn mobile-menu-btn" type="button" title="Menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div>
+            <div class="breadcrumb">
+              <span>FinBook</span>
+              <span>/</span>
+              <span id="breadcrumbCurrent">Dashboard</span>
+            </div>
+            <h1 id="pageTitle" class="page-title">Dashboard Overview</h1>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="global-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="globalSearchInput" type="search" placeholder="Search records..." />
+          </div>
+          <button id="refreshBtn" class="icon-btn" type="button" title="Refresh data">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+          </button>
+          <button id="themeToggle" class="icon-btn" type="button" title="Switch theme">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          </button>
+          <button id="notifBtn" class="icon-btn" type="button" title="Pending Approvals">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            <span id="notifDot" class="notif-dot hidden"></span>
+          </button>
+          <button id="profileBtn" class="avatar-btn" type="button">
+            <span class="avatar-circle">A</span>
+            <span>admin</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content-wrap">
+        <!-- Dashboard Overview Section -->
+        <section id="overviewSection">
+          <div class="section-head">
+            <div>
+              <h2>Executive Overview</h2>
+              <p>Live accounting metrics across connected companies</p>
+            </div>
+            <div class="toolbar-group">
+              <select id="dateRangeSelect" style="width:auto;height:36px;">
+                <option value="30d">Last 30 days</option>
+                <option value="90d">This Quarter</option>
+                <option value="fy">FY 2026-27</option>
+              </select>
+              <button id="exportCsvBtn" class="btn btn-secondary" type="button">Export CSV</button>
+            </div>
+          </div>
+
+          <div id="kpiGrid" class="kpi-grid"></div>
+
+          <div class="bento-split">
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title">Revenue &amp; Voucher Volume</h3>
+                <span class="badge badge-success">+14.2% vs last period</span>
+              </div>
+              <div id="analyticsChart" class="chart-wrap"></div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title">Recent Activity</h3>
+                <button class="btn btn-secondary btn-sm" data-nav-jump="vouchers" type="button">View all</button>
+              </div>
+              <div id="activityList" class="activity-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Data Table / Management Section -->
+        <section id="managementCard" class="card">
+          <div class="table-toolbar">
+            <div class="toolbar-group">
+              <div id="statusPills" class="pill-tabs">
+                <button class="pill-tab active" data-filter="all" type="button">All</button>
+                <button class="pill-tab" data-filter="pending" type="button">Pending</button>
+                <button class="pill-tab" data-filter="approved" type="button">Approved</button>
+              </div>
+              <div id="bulkBar" class="toolbar-group hidden">
+                <span id="bulkCount" style="font-size:12.5px;font-weight:600;color:var(--primary);">0 selected</span>
+                <button id="bulkApproveBtn" class="btn btn-success btn-sm" type="button">Approve Selected</button>
+                <button id="bulkRejectBtn" class="btn btn-danger btn-sm" type="button">Reject Selected</button>
+              </div>
+            </div>
+            <div class="toolbar-group">
+              <input id="tableSearch" type="search" placeholder="Filter rows..." style="width:220px;height:34px;" />
+              <select id="rowsPerPageSelect" style="width:auto;height:34px;">
+                <option value="10">10 / page</option>
+                <option value="25">25 / page</option>
+                <option value="50">50 / page</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <div id="tableContainer">Loading...</div>
+          </div>
+
+          <div id="tableFooter" class="table-footer">
+            <span id="pageInfo">Showing 0 records</span>
+            <div class="toolbar-group">
+              <button id="prevPageBtn" class="btn btn-secondary btn-sm" type="button">Previous</button>
+              <button id="nextPageBtn" class="btn btn-secondary btn-sm" type="button">Next</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Settings / Help Panel Section -->
+        <section id="settingsSection" class="card hidden">
+          <div class="card-header">
+            <h3 id="settingsCardTitle" class="card-title">App Settings</h3>
+          </div>
+          <div id="settingsContainer" class="card-body"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Slide-over Detail Drawer -->
+  <div id="drawerBackdrop" class="backdrop hidden"></div>
+  <aside id="detailDrawer" class="drawer hidden">
+    <div class="card-header">
+      <h3 id="drawerTitle" class="card-title">Record Details</h3>
+      <button id="closeDrawerBtn" class="icon-btn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div id="drawerBody" class="card-body" style="flex:1;overflow-y:auto;"></div>
+  </aside>
+
+  <!-- Confirmation Modal -->
+  <div id="confirmModal" class="modal hidden">
+    <h3 id="confirmTitle" style="margin:0 0 8px;font-size:16px;">Confirm Action</h3>
+    <p id="confirmMessage" style="margin:0 0 20px;color:var(--muted);font-size:13.5px;"></p>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button id="confirmCancelBtn" class="btn btn-secondary" type="button">Cancel</button>
+      <button id="confirmOkBtn" class="btn btn-danger" type="button">Confirm</button>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toastStack" class="toast-stack"></div>
+
   <script src="/admin.js"></script>
 </body>
 </html>
