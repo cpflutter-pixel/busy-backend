@@ -1,0 +1,46 @@
+const cors = require('cors');
+const express = require('express');
+const rateLimit = require('express-rate-limit');
+const helmet = require('helmet');
+const morgan = require('morgan');
+
+const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
+const authRoutes = require('./routes/auth.routes');
+const companyRoutes = require('./routes/company.routes');
+const dashboardRoutes = require('./routes/dashboard.routes');
+const mastersRoutes = require('./routes/masters.routes');
+const reportsRoutes = require('./routes/reports.routes');
+const settingsRoutes = require('./routes/settings.routes');
+const vouchersRoutes = require('./routes/vouchers.routes');
+
+const app = express();
+
+app.use(helmet());
+app.use(cors({ origin: process.env.CORS_ORIGIN || '*' }));
+app.use(express.json({ limit: '2mb' }));
+app.use(morgan('tiny'));
+app.use(
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+  })
+);
+
+app.get('/health', (_req, res) => {
+  res.json({ ok: true, service: 'busy-backend', timestamp: new Date().toISOString() });
+});
+
+app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/companies', companyRoutes);
+app.use('/api/v1/dashboard', dashboardRoutes);
+app.use('/api/v1/masters', mastersRoutes);
+app.use('/api/v1/vouchers', vouchersRoutes);
+app.use('/api/v1/reports', reportsRoutes);
+app.use('/api/v1/settings', settingsRoutes);
+
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+module.exports = app;
