@@ -11,25 +11,12 @@ router.use(requireAuth);
 // GET /api/v1/companies
 router.get('/', async (req, res, next) => {
   try {
-    let companies = await Company.find({ ownerId: req.user.userId }).sort({ name: 1 }).lean();
+    const companies = await Company.find({ ownerId: req.user.userId })
+      .sort({ name: 1 })
+      .lean();
 
-    // Auto-seed starter company & FY for first-time users
     if (companies.length === 0) {
-      const seeded = await Company.create({
-        ownerId: req.user.userId,
-        name: 'Apex Enterprises Pvt. Ltd.',
-        gstin: '27AABCA1234D1Z5',
-        stateCode: '27',
-        syncMode: 'cloud',
-      });
-      await FinancialYear.create({
-        companyId: seeded._id,
-        label: 'FY 2026-27',
-        startDate: '2026-04-01',
-        endDate: '2027-03-31',
-        isActive: true,
-      });
-      companies = [seeded.toObject()];
+      return res.json({ data: [] });
     }
 
     const companyIds = companies.map((c) => c._id);
@@ -59,26 +46,45 @@ router.get('/', async (req, res, next) => {
 // POST /api/v1/companies
 router.post('/', async (req, res, next) => {
   try {
-    const { name, gstin, stateCode, syncMode } = req.body;
-    if (!name) throw new ApiError(400, 'Company name is required.', 'VALIDATION_ERROR');
+    const rawName = String(req.body?.name || '').trim();
+    const { gstin, stateCode, syncMode, financialYears } = req.body || {};
+    if (!rawName) {
+      throw new ApiError(400, 'Company name is required.', 'VALIDATION_ERROR');
+    }
+
+    const existing = await Company.findOne({
+      ownerId: req.user.userId,
+      name: { $regex: new RegExp(`^${rawName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+    }).lean();
+    if (existing) {
+      throw new ApiError(409, 'A company with this name already exists.', 'DUPLICATE_COMPANY');
+    }
 
     const company = await Company.create({
       ownerId: req.user.userId,
-      name,
+      name: rawName,
       gstin,
       stateCode,
       syncMode: syncMode || 'cloud',
     });
 
+    const requestedFy = Array.isArray(financialYears) && financialYears[0]
+      ? financialYears[0]
+      : {};
     const fy = await FinancialYear.create({
       companyId: company._id,
-      label: 'FY 2026-27',
-      startDate: '2026-04-01',
-      endDate: '2027-03-31',
+      label: requestedFy.label || 'FY 2026-27',
+      startDate: requestedFy.startDate || '2026-04-01',
+      endDate: requestedFy.endDate || '2027-03-31',
       isActive: true,
     });
 
-    res.status(201).json({ company, financialYears: [fy] });
+    const payload = {
+      ...company.toObject(),
+      id: company._id,
+      financialYears: [fy],
+    };
+    res.status(201).json({ data: payload, company, financialYears: [fy] });
   } catch (err) {
     next(err);
   }
