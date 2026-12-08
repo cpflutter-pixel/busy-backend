@@ -374,12 +374,17 @@ function renderTable() {
       </tr>`).join('')}</tbody></table>`;
   } else if (tab === 'companies') {
     tableContainer.innerHTML = `<table>
-      <thead><tr><th data-sort="name">Company Name</th><th>GSTIN</th><th>Sync Mode</th><th>Created</th></tr></thead>
+      <thead><tr><th data-sort="name">Company Name</th><th>Owner (Phone/Email)</th><th>GSTIN</th><th>Sync Mode</th><th>Created</th><th>Actions</th></tr></thead>
       <tbody>${pageRows.map((r) => `<tr>
         <td><strong>${esc(r.name)}</strong></td>
+        <td>${esc(r.ownerId?.identifier || r.ownerId || '-')}</td>
         <td>${esc(r.gstin || '-')}</td>
         <td>${badge(r.syncMode || 'cloud')}</td>
         <td>${new Date(r.createdAt).toLocaleDateString()}</td>
+        <td>
+          <button class="btn btn-secondary btn-sm" data-view="${esc(r._id)}">View</button>
+          <button class="btn btn-danger btn-sm" data-del-company="${esc(r._id)}">Delete</button>
+        </td>
       </tr>`).join('')}</tbody></table>`;
   } else {
     tableContainer.innerHTML = `<table>
@@ -565,6 +570,10 @@ async function navigate(nav) {
 
   state.page = 1;
   state.selectedIds.clear();
+  const createCompanyBtn = el('createCompanyBtn');
+  if (createCompanyBtn) {
+    createCompanyBtn.classList.toggle('hidden', state.tableTab !== 'companies');
+  }
   if (!state.rowsByTab[state.tableTab]) {
     tableContainer.innerHTML = '<div style="padding:20px;"><div class="skeleton"></div><div class="skeleton"></div></div>';
     const res = await api(`/${state.tableTab}`);
@@ -736,6 +745,20 @@ tableContainer.addEventListener('click', async (e) => {
     return;
   }
 
+  const delCompanyId = e.target?.dataset?.delCompany;
+  if (delCompanyId) {
+    const ok = await askConfirm('Delete Company', 'Delete this company and its financial years?');
+    if (!ok) return;
+    try {
+      await api(`/companies/${delCompanyId}`, { method: 'DELETE' });
+      showToast('Company deleted', 'success');
+      await refreshAll();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+    return;
+  }
+
   const act = e.target?.dataset?.act;
   if (!act) return;
   const [entityType, id, action] = act.split('|');
@@ -783,3 +806,80 @@ el('bulkApproveBtn').addEventListener('click', () => runBulk('approved'));
 el('bulkRejectBtn').addEventListener('click', () => runBulk('rejected'));
 
 if (getToken()) tryUnlock();
+
+el('createCompanyBtn').addEventListener('click', async () => {
+  if (!state.rowsByTab.users) {
+    try {
+      const uRes = await api('/users');
+      state.rowsByTab.users = uRes.data || [];
+    } catch (_) {}
+  }
+  const users = state.rowsByTab.users || [];
+  drawerTitle.textContent = 'Create & Assign Company';
+  drawerBody.innerHTML = `
+    <form id="adminCreateCompanyForm" style="display:flex;flex-direction:column;gap:14px;">
+      <div class="field">
+        <label>User Mobile / Email (Owner)</label>
+        <input name="ownerIdentifier" list="userOptions" placeholder="e.g. 9876543210" required />
+        <datalist id="userOptions">
+          ${users.map((u) => `<option value="${esc(u.identifier)}">${esc(u.name || 'FinBook User')}</option>`).join('')}
+        </datalist>
+      </div>
+      <div class="field">
+        <label>Company Name</label>
+        <input name="name" placeholder="e.g. Patel Enterprise" required />
+      </div>
+      <div class="field">
+        <label>GSTIN (Optional)</label>
+        <input name="gstin" maxlength="15" placeholder="24AABCP1234D1Z5" style="text-transform:uppercase;" />
+      </div>
+      <div class="field">
+        <label>Financial Year</label>
+        <select name="fyLabel">
+          <option value="FY 2026-27">FY 2026-27 (2026-04-01 to 2027-03-31)</option>
+          <option value="FY 2025-26">FY 2025-26 (2025-04-01 to 2026-03-31)</option>
+          <option value="FY 2024-25">FY 2024-25 (2024-04-01 to 2025-03-31)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Sync Mode</label>
+        <select name="syncMode">
+          <option value="cloud">Cloud (MongoDB Atlas)</option>
+          <option value="agent">Desktop Agent (LAN)</option>
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary">Create Company</button>
+    </form>`;
+  drawerBackdrop.classList.remove('hidden');
+  detailDrawer.classList.remove('hidden');
+
+  el('adminCreateCompanyForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const fy = f.fyLabel.value;
+    const dates = {
+      'FY 2026-27': ['2026-04-01', '2027-03-31'],
+      'FY 2025-26': ['2025-04-01', '2026-03-31'],
+      'FY 2024-25': ['2024-04-01', '2025-03-31'],
+    }[fy];
+    try {
+      await api('/companies', {
+        method: 'POST',
+        body: JSON.stringify({
+          ownerIdentifier: f.ownerIdentifier.value.trim(),
+          name: f.name.value.trim(),
+          gstin: f.gstin.value.trim(),
+          fyLabel: fy,
+          startDate: dates[0],
+          endDate: dates[1],
+          syncMode: f.syncMode.value,
+        }),
+      });
+      closeDrawer();
+      showToast('Company created & assigned!', 'success');
+      await refreshAll();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+});

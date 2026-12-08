@@ -3,6 +3,7 @@ const express = require('express');
 
 const AppConfig = require('../models/AppConfig');
 const Company = require('../models/Company');
+const FinancialYear = require('../models/FinancialYear');
 const Item = require('../models/Item');
 const Party = require('../models/Party');
 const User = require('../models/User');
@@ -137,8 +138,84 @@ router.get('/users', async (_req, res, next) => {
 
 router.get('/companies', async (_req, res, next) => {
   try {
-    const data = await Company.find().sort({ createdAt: -1 }).limit(100).lean();
+    const data = await Company.find()
+      .populate('ownerId', 'identifier name')
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
     res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/v1/admin/companies
+router.post('/companies', async (req, res, next) => {
+  try {
+    const ownerIdentifier = String(req.body?.ownerIdentifier || '').trim();
+    const name = String(req.body?.name || '').trim();
+    const gstin = req.body?.gstin ? String(req.body.gstin).trim().toUpperCase() : undefined;
+    const syncMode = req.body?.syncMode === 'agent' ? 'agent' : 'cloud';
+    const fyLabel = String(req.body?.fyLabel || 'FY 2026-27').trim();
+    const startDate = String(req.body?.startDate || '2026-04-01').trim();
+    const endDate = String(req.body?.endDate || '2027-03-31').trim();
+
+    if (!ownerIdentifier) {
+      throw new ApiError(400, 'Owner mobile number or email is required.', 'VALIDATION_ERROR');
+    }
+    if (!name) {
+      throw new ApiError(400, 'Company name is required.', 'VALIDATION_ERROR');
+    }
+
+    let user = await User.findOne({ identifier: ownerIdentifier });
+    if (!user) {
+      user = await User.create({ identifier: ownerIdentifier, name: 'FinBook User' });
+    }
+
+    const duplicate = await Company.findOne({
+      ownerId: user._id,
+      name: { $regex: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+    }).lean();
+    if (duplicate) {
+      throw new ApiError(409, 'This user already has a company with this name.', 'DUPLICATE_COMPANY');
+    }
+
+    const stateCode = gstin && gstin.length >= 2 ? gstin.substring(0, 2) : undefined;
+    const company = await Company.create({
+      ownerId: user._id,
+      name,
+      gstin,
+      stateCode,
+      syncMode,
+    });
+
+    const fy = await FinancialYear.create({
+      companyId: company._id,
+      label: fyLabel,
+      startDate,
+      endDate,
+      isActive: true,
+    });
+
+    res.status(201).json({
+      data: {
+        ...company.toObject(),
+        ownerId: { _id: user._id, identifier: user.identifier, name: user.name },
+        financialYears: [fy],
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// DELETE /api/v1/admin/companies/:id
+router.delete('/companies/:id', async (req, res, next) => {
+  try {
+    const deleted = await Company.findByIdAndDelete(req.params.id);
+    if (!deleted) throw new ApiError(404, 'Company not found', 'NOT_FOUND');
+    await FinancialYear.deleteMany({ companyId: deleted._id });
+    res.json({ success: true });
   } catch (err) {
     next(err);
   }
