@@ -1,11 +1,50 @@
 const express = require('express');
 
+const Item = require('../models/Item');
+const Party = require('../models/Party');
 const Voucher = require('../models/Voucher');
 const { requireAuth } = require('../middleware/auth');
 const { ApiError } = require('../middleware/errorHandler');
 
 const router = express.Router();
 router.use(requireAuth);
+
+async function applyVoucherImpact(voucher, reverse = false) {
+  const sign = reverse ? -1 : 1;
+  const type = voucher.voucherType;
+  const amount = Number(voucher.totalAmount) || 0;
+
+  let partyDelta = 0;
+  if (type === 'sale' || type === 'payment') partyDelta = amount * sign;
+  else if (type === 'purchase' || type === 'receipt' || type === 'salesReturn') partyDelta = -amount * sign;
+
+  if (partyDelta !== 0) {
+    if (voucher.partyId) {
+      await Party.findByIdAndUpdate(voucher.partyId, { $inc: { closingBalance: partyDelta } });
+    } else if (voucher.partyName) {
+      await Party.findOneAndUpdate(
+        { companyId: voucher.companyId, name: voucher.partyName },
+        { $inc: { closingBalance: partyDelta } }
+      );
+    }
+  }
+
+  let stockSign = 0;
+  if (type === 'sale') stockSign = -1 * sign;
+  else if (type === 'purchase' || type === 'salesReturn') stockSign = 1 * sign;
+
+  if (stockSign !== 0 && Array.isArray(voucher.items)) {
+    for (const line of voucher.items) {
+      const qty = Number(line.qty) || 0;
+      if (qty > 0 && line.itemName) {
+        await Item.findOneAndUpdate(
+          { companyId: voucher.companyId, name: line.itemName },
+          { $inc: { stockQty: qty * stockSign } }
+        );
+      }
+    }
+  }
+}
 
 // GET /api/v1/vouchers
 router.get('/', async (req, res, next) => {
@@ -38,6 +77,7 @@ router.get('/:id', async (req, res, next) => {
 router.post('/', async (req, res, next) => {
   try {
     const voucher = await Voucher.create(req.body);
+    await applyVoucherImpact(voucher, false);
     res.status(201).json({ data: voucher });
   } catch (err) {
     next(err);
@@ -58,13 +98,15 @@ router.put('/:id', async (req, res, next) => {
 // POST /api/v1/vouchers/:id/cancel
 router.post('/:id/cancel', async (req, res, next) => {
   try {
-    const voucher = await Voucher.findByIdAndUpdate(
-      req.params.id,
-      { approvalStatus: 'cancelled', notes: req.body.reason || 'Cancelled' },
-      { new: true }
-    );
-    if (!voucher) throw new ApiError(404, 'Voucher not found', 'NOT_FOUND');
-    res.json({ data: voucher });
+    const existing = await Voucher.findById(req.params.id);
+    if (!existing) throw new ApiError(404, 'Voucher not found', 'NOT_FOUND');
+    if (existing.approvalStatus !== 'cancelled') {
+      await applyVoucherImpact(existing, true);
+    }
+    existing.approvalStatus = 'cancelled';
+    existing.notes = req.body.reason || 'Cancelled';
+    await existing.save();
+    res.json({ data: existing });
   } catch (err) {
     next(err);
   }
@@ -84,6 +126,7 @@ router.post('/:id/convert', async (req, res, next) => {
       syncStatus: 'unsynced',
       approvalStatus: 'pending',
     });
+    await applyVoucherImpact(converted, false);
     res.status(201).json({ data: converted });
   } catch (err) {
     next(err);
