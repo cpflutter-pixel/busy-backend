@@ -511,3 +511,95 @@ describe('P6 reports', () => {
     }
   });
 });
+
+describe('P7 rights, plans, notifications, config, profile', () => {
+  async function withStaff(rights) {
+    const b = await setupBooks();
+    await request(app).post(`/api/v1/admin/companies/${b.companyId}/members`).set(admin)
+      .send({ identifier: 'staff@example.com', rights }).expect(201);
+    const staff = await login('staff@example.com');
+    return { ...b, staff };
+  }
+
+  test('rights are enforced on the server and reported to the app', async () => {
+    const b = await withStaff({ purchase: false });
+    const list = await request(app).get('/api/v1/companies').set(b.staff).expect(200);
+    expect(list.body.data[0].myRole).toBe('user');
+    expect(list.body.data[0].myRights.purchase).toBe(false);
+    expect(list.body.data[0].myRights.voucherApprove).toBe(false);
+
+    const send = (body) => request(app).post('/api/v1/vouchers').set(b.staff)
+      .send({ companyId: b.companyId, date: '2026-12-01', partyId: b.partyId, ...body });
+    await send({ voucherType: 'purchase', items: [{ itemId: b.itemId, qty: 1, rate: 1 }] }).expect(403);
+    const sale = await send({ voucherType: 'sale', items: [{ itemId: b.itemId, qty: 1, rate: 10 }] }).expect(201);
+    await request(app).patch(`/api/v1/vouchers/${sale.body.data._id}/approval`).set(b.staff)
+      .send({ companyId: b.companyId, status: 'approved' }).expect(403);
+    await request(app).get(`/api/v1/reports/gstFiling?companyId=${b.companyId}`).set(b.staff).expect(403);
+    // Staff cannot set their own rights any more.
+    await request(app).put('/api/v1/settings/user-rights').set(b.staff)
+      .send({ companyId: b.companyId, rights: { purchase: true } }).expect(404);
+    // New master by a non-approver stays pending even if "approved" is sent.
+    const p = await request(app).post('/api/v1/masters/parties').set(b.staff)
+      .send({ companyId: b.companyId, name: 'Staff Party', approvalStatus: 'approved' }).expect(201);
+    expect(p.body.data.approvalStatus).toBe('pending');
+
+    // Owner approves the voucher → staff gets a notification.
+    await request(app).patch(`/api/v1/vouchers/${sale.body.data._id}/approval`).set(b.owner)
+      .send({ companyId: b.companyId, status: 'rejected' }).expect(200);
+    const n = await request(app).get(`/api/v1/settings/notifications?companyId=${b.companyId}`).set(b.staff).expect(200);
+    expect(n.body.unread).toBe(1);
+    expect(n.body.data[0].title).toBe('Voucher rejected');
+    await request(app).post('/api/v1/settings/notifications/read').set(b.staff).send({ companyId: b.companyId }).expect(200);
+    const n2 = await request(app).get(`/api/v1/settings/notifications?companyId=${b.companyId}`).set(b.staff).expect(200);
+    expect(n2.body.unread).toBe(0);
+
+    // Admin grants the right.
+    const staffUser = list.body.data[0];
+    const members = (await request(app).get('/api/v1/admin/companies').set(admin)).body.data
+      .find((c) => String(c._id) === b.companyId).members;
+    const staffId = members.find((m) => m.identifier === 'staff@example.com').userId;
+    await request(app).patch(`/api/v1/admin/companies/${b.companyId}/members/${staffId}`).set(admin)
+      .send({ rights: { purchase: true } }).expect(200);
+    await send({ voucherType: 'purchase', items: [{ itemId: b.itemId, qty: 1, rate: 1 }] }).expect(201);
+    expect(staffUser).toBeTruthy();
+  });
+
+  test('plan user limit, upgrade request, expired plan is read-only', async () => {
+    const b = await withStaff();
+    await request(app).post(`/api/v1/admin/companies/${b.companyId}/members`).set(admin)
+      .send({ identifier: 'third@example.com' }).expect(409); // free = 2 users
+
+    await request(app).post('/api/v1/settings/upgrade-request').set(b.owner)
+      .send({ companyId: b.companyId, plan: 'lite' }).expect(201);
+    const reqs = (await request(app).get('/api/v1/admin/upgrade-requests').set(admin)).body.data;
+    await request(app).patch(`/api/v1/admin/upgrade-requests/${reqs[0]._id}`).set(admin)
+      .send({ status: 'approved' }).expect(200);
+    const sub = await request(app).get(`/api/v1/settings/subscription?companyId=${b.companyId}`).set(b.owner).expect(200);
+    expect(sub.body.data.name).toBe('lite');
+    await request(app).post(`/api/v1/admin/companies/${b.companyId}/members`).set(admin)
+      .send({ identifier: 'third@example.com' }).expect(201);
+
+    await request(app).patch(`/api/v1/admin/companies/${b.companyId}/plan`).set(admin)
+      .send({ plan: 'lite', validUntil: '2020-01-01' }).expect(200);
+    const blocked = await b.voucher({ voucherType: 'receipt', partyId: b.partyId, totalAmount: 5 }, 402);
+    expect(blocked.body.code || blocked.body.message).toBeTruthy();
+    await request(app).get(`/api/v1/dashboard/summary?companyId=${b.companyId}`).set(b.owner).expect(200);
+    await request(app).post('/api/v1/settings/upgrade-request').set(b.owner)
+      .send({ companyId: b.companyId, plan: 'pro' }).expect(201);
+  });
+
+  test('app config is public and editable by admin; profile can be updated', async () => {
+    const pub = await request(app).get('/api/v1/app-config').expect(200);
+    expect(pub.body.data.maintenanceMode).toBe(false);
+    await request(app).put('/api/v1/admin/app-config').set(admin).send({ minSupportedVersion: 'x' }).expect(400);
+    await request(app).put('/api/v1/admin/app-config').set(admin)
+      .send({ minSupportedVersion: '1.2.0', maintenanceMode: true }).expect(200);
+    expect((await request(app).get('/api/v1/app-config')).body.data.minSupportedVersion).toBe('1.2.0');
+    await request(app).put('/api/v1/admin/app-config').set(admin).send({ maintenanceMode: false }).expect(200);
+
+    const me = await login('owner@example.com');
+    await request(app).put('/api/v1/auth/me').set(me).send({ name: 'Ramesh Shah', email: 'bad' }).expect(400);
+    const ok = await request(app).put('/api/v1/auth/me').set(me).send({ name: 'Ramesh Shah' }).expect(200);
+    expect(ok.body.data.name).toBe('Ramesh Shah');
+  });
+});

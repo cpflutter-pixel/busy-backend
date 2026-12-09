@@ -137,4 +137,40 @@ router.post('/logout', requireAuth, (_req, res) => {
   res.status(204).send();
 });
 
+// GET /api/v1/auth/me
+router.get('/me', requireAuth, async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user.userId).select('identifier name email').lean();
+    if (!user) throw new ApiError(404, 'User not found', 'NOT_FOUND');
+    res.json({ data: user });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PUT /api/v1/auth/me { name, email? } — the sign-in identifier cannot change here.
+router.put('/me', requireAuth, async (req, res, next) => {
+  try {
+    const update = {};
+    if (req.body.name !== undefined) {
+      const name = String(req.body.name).trim();
+      if (name.length > 80) throw new ApiError(400, 'Name is too long.', 'VALIDATION_ERROR');
+      update.name = name;
+    }
+    if (req.body.email !== undefined) {
+      const email = String(req.body.email).trim().toLowerCase();
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        throw new ApiError(400, 'Email is not valid.', 'VALIDATION_ERROR');
+      }
+      update.email = email || undefined;
+    }
+    const user = await User.findByIdAndUpdate(req.user.userId, { $set: update }, { new: true, runValidators: true })
+      .select('identifier name email')
+      .lean();
+    res.json({ data: user });
+  } catch (err) {
+    next(err);
+  }
+});
+
 module.exports = router;

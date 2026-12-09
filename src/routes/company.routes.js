@@ -3,6 +3,7 @@ const express = require('express');
 const Company = require('../models/Company');
 const FinancialYear = require('../models/FinancialYear');
 const { requireAuth } = require('../middleware/auth');
+const { membershipOf, planOf } = require('../config/access');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -13,7 +14,6 @@ router.get('/', async (req, res, next) => {
   try {
     const userId = req.user.userId;
     const companies = await Company.find(Company.accessFilter(userId))
-      .select('-members')
       .sort({ name: 1 })
       .lean();
 
@@ -30,9 +30,13 @@ router.get('/', async (req, res, next) => {
     }
 
     res.json({
-      data: companies.map((c) => ({
+      data: companies.map(({ members, ...c }) => ({
         ...c,
         id: c._id,
+        myRole: membershipOf({ ...c, members }, userId)?.role,
+        myRights: membershipOf({ ...c, members }, userId)?.rights,
+        plan: planOf(c),
+        memberCount: (members || []).filter((m) => String(m.userId) !== String(c.ownerId)).length + 1,
         financialYears: yearsByCompany[c._id.toString()] || [],
       })),
     });

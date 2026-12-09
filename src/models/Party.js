@@ -26,6 +26,7 @@ const partySchema = new mongoose.Schema(
     closingBalance: { type: Number, default: 0 },
     // Idempotency key from the app (offline-created record) so retried uploads never duplicate.
     clientId: { type: String },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     approvalStatus: {
       type: String,
       enum: ['pending', 'approved', 'rejected'],

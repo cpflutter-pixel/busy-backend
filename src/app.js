@@ -1,6 +1,7 @@
 const path = require('path');
 const cors = require('cors');
 const express = require('express');
+const AppConfig = require('./models/AppConfig');
 const rateLimit = require('express-rate-limit');
 const helmet = require('helmet');
 const morgan = require('morgan');
@@ -41,6 +42,16 @@ app.get('/health', (_req, res) => {
 
 app.get('/admin', (_req, res) => {
   res.sendFile(path.join(__dirname, '..', 'public', 'admin.html'));
+});
+
+// Public: version / maintenance switches the app checks on start.
+app.get('/api/v1/app-config', async (_req, res, next) => {
+  try {
+    const { _id, key, __v, createdAt, ...config } = await AppConfig.get();
+    res.json({ data: config });
+  } catch (err) {
+    next(err);
+  }
 });
 
 app.use('/api/v1/admin', adminRoutes);

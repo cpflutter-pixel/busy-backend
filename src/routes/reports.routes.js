@@ -4,7 +4,7 @@ const Item = require('../models/Item');
 const Party = require('../models/Party');
 const Voucher = require('../models/Voucher');
 const { requireAuth } = require('../middleware/auth');
-const { requireCompanyAccess } = require('../middleware/companyAccess');
+const { requireCompanyAccess, requireRight } = require('../middleware/companyAccess');
 const { ApiError } = require('../middleware/errorHandler');
 const reports = require('../services/reports.service');
 
@@ -17,7 +17,7 @@ const FinancialYear = require('../models/FinancialYear');
 const mongoose = require('mongoose');
 
 // GET /api/v1/reports/:reportKind?companyId=&from=&to=&partyId=&itemId=
-router.get('/:reportKind', async (req, res, next) => {
+router.get('/:reportKind', requireRight((req) => (req.params.reportKind === 'gstFiling' ? 'gstReports' : 'reports')), async (req, res, next) => {
   try {
     const { reportKind } = req.params;
     if (!reports.SUPPORTED_REPORTS.includes(reportKind)) {

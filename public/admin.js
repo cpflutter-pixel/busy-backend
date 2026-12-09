@@ -85,14 +85,19 @@ function renderCompanies(rows) {
           .filter((m) => m.role !== 'owner')
           .map(
             (m) =>
-              `<span class="chip">${esc(m.identifier)} (${esc(m.role)}) <button title="Remove" data-act="removeMember|${esc(r._id)}|${esc(m.userId)}">×</button></span>`
+              `<span class="chip">${esc(m.identifier)} (${esc(m.role)})${
+                m.role === 'user'
+                  ? ` <button title="Rights" data-act="rights|${esc(r._id)}|${esc(m.userId)}">⚙</button>`
+                  : ''
+              } <button title="Toggle admin" data-act="role|${esc(r._id)}|${esc(m.userId)}|${esc(m.role)}">⇅</button> <button title="Remove" data-act="removeMember|${esc(r._id)}|${esc(m.userId)}">×</button></span>`
           )
           .join('');
         const years = (r.financialYears || [])
           .map((fy) => `<span class="chip">${esc(fy.label)}${fy.isActive ? ' ✓' : ''}</span>`)
           .join('');
         return `<tr>
-          <td><b>${esc(r.name)}</b><div class="muted">GSTIN: ${esc(r.gstin || '-')}</div></td>
+          <td><b>${esc(r.name)}</b><div class="muted">GSTIN: ${esc(r.gstin || '-')}</div>
+            <div class="muted">Plan: ${esc(r.plan?.name || 'free')}${r.plan?.validUntil ? ` until ${esc(String(r.plan.validUntil).slice(0, 10))}` : ''}</div></td>
           <td>${esc(r.owner?.identifier || '-')}</td>
           <td>${members || '<span class="muted">Owner only</span>'}</td>
           <td>${years || '<span class="muted">None</span>'}</td>
@@ -100,6 +105,8 @@ function renderCompanies(rows) {
             <button class="btn btn-primary" data-act="addMember|${esc(r._id)}">Add user</button>
             <button class="btn btn-success" data-act="addFy|${esc(r._id)}">Add FY</button>
             <button class="btn btn-primary" data-act="editCompany|${esc(r._id)}">Edit</button>
+            <button class="btn btn-primary" data-act="setPlan|${esc(r._id)}">Plan</button>
+            <button class="btn btn-primary" data-act="notify|${esc(r._id)}">Notify</button>
           </td>
         </tr>`;
       })
@@ -108,9 +115,63 @@ function renderCompanies(rows) {
 
 let lastRows = [];
 
+const RIGHT_LABELS = {
+  sales: 'Sales', purchase: 'Purchase', salesOrder: 'Sales orders', returns: 'Returns',
+  receiptPayment: 'Receipts & payments', masterCreate: 'Create parties/items',
+  masterApprove: 'Approve parties/items', voucherApprove: 'Approve vouchers',
+  reports: 'Reports', gstReports: 'GST reports',
+};
+const DEFAULT_RIGHTS = {
+  sales: true, purchase: true, salesOrder: true, returns: true, receiptPayment: true,
+  masterCreate: true, masterApprove: false, voucherApprove: false, reports: true, gstReports: false,
+};
+
+function renderRights(companyId, member) {
+  const current = { ...DEFAULT_RIGHTS, ...(member.rights || {}) };
+  tableContainer.innerHTML = `<h3 style="margin-top:0">Rights for ${esc(member.identifier)}</h3>
+    ${Object.entries(RIGHT_LABELS)
+      .map(([k, label]) => `<label style="display:block;margin:6px 0"><input type="checkbox" data-right="${k}" ${current[k] ? 'checked' : ''}/> ${esc(label)}</label>`)
+      .join('')}
+    <button class="btn btn-success" data-act="saveRights|${esc(companyId)}|${esc(member.userId)}">Save</button>
+    <button class="btn btn-danger" data-act="back">Cancel</button>`;
+}
+
+function renderConfig(c) {
+  const f = (k, label, type = 'text') =>
+    `<label style="display:block;margin:8px 0">${esc(label)}<br/><input data-cfg="${k}" type="${type}" ${
+      type === 'checkbox' ? (c[k] ? 'checked' : '') : `value="${esc(c[k] ?? '')}"`
+    } style="min-width:320px"/></label>`;
+  tableContainer.innerHTML = `${f('minSupportedVersion', 'Minimum supported app version (older apps must update)')}
+    ${f('latestVersion', 'Latest app version')}
+    ${f('updateUrl', 'Update link (Play Store / download URL)')}
+    ${f('maintenanceMode', 'Maintenance mode (app shows a maintenance screen)', 'checkbox')}
+    ${f('maintenanceMessage', 'Maintenance message')}
+    ${f('supportContact', 'Support contact (phone / email shown in app)')}
+    <button class="btn btn-success" data-act="saveConfig">Save</button>
+    <button class="btn btn-primary" data-act="broadcast">Send notification to all companies</button>`;
+}
+
 function renderTable(tab, rows) {
   lastRows = rows;
   companyForm.classList.toggle('hidden', tab !== 'companies');
+  if (tab === 'app-config') return renderConfig(rows);
+  if (tab === 'upgrade-requests' && rows.length) {
+    tableContainer.innerHTML = `<table>
+      <thead><tr><th>Company</th><th>Current</th><th>Requested</th><th>By</th><th>Note</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>${rows
+        .map(
+          (r) => `<tr><td><b>${esc(r.companyName)}</b></td><td>${esc(r.currentPlan)}</td><td>${esc(r.plan)}</td>
+          <td>${esc(r.requestedBy)}</td><td>${esc(r.note || '')}</td><td>${esc(String(r.createdAt).slice(0, 10))}</td>
+          <td>${badge(r.status)}</td><td>${
+            r.status === 'open'
+              ? `<button class="btn btn-success" data-act="upgrade|${esc(r._id)}|approved">Approve</button>
+                 <button class="btn btn-danger" data-act="upgrade|${esc(r._id)}|rejected">Reject</button>`
+              : ''
+          }</td></tr>`
+        )
+        .join('')}</tbody></table>`;
+    return;
+  }
   if (!rows.length) {
     tableContainer.innerHTML = '<p style="color:#64748b">No records found.</p>';
     return;
@@ -291,6 +352,57 @@ tableContainer.addEventListener('click', (e) => {
         body: JSON.stringify({ identifier: identifier.trim(), role }),
       })
     );
+  } else if (kind === 'rights') {
+    const company = lastRows.find((c) => String(c._id) === args[0]);
+    const member = company?.members.find((m) => String(m.userId) === args[1]);
+    if (member) renderRights(args[0], member);
+  } else if (kind === 'saveRights') {
+    const rights = {};
+    tableContainer.querySelectorAll('[data-right]').forEach((el) => (rights[el.dataset.right] = el.checked));
+    runAction(() =>
+      api(`/companies/${args[0]}/members/${args[1]}`, { method: 'PATCH', body: JSON.stringify({ rights }) })
+    );
+  } else if (kind === 'back') {
+    loadTab(currentTab);
+  } else if (kind === 'role') {
+    const next = args[2] === 'admin' ? 'user' : 'admin';
+    if (!confirm(`Change this member to ${next.toUpperCase()}?`)) return;
+    runAction(() =>
+      api(`/companies/${args[0]}/members/${args[1]}`, { method: 'PATCH', body: JSON.stringify({ role: next }) })
+    );
+  } else if (kind === 'setPlan') {
+    const plan = prompt('Plan (free / lite / pro):', 'lite');
+    if (!plan) return;
+    const validUntil = plan.trim() === 'free' ? '' : prompt('Valid until (YYYY-MM-DD, blank = 1 year):', '');
+    if (validUntil === null) return;
+    runAction(() =>
+      api(`/companies/${args[0]}/plan`, {
+        method: 'PATCH',
+        body: JSON.stringify({ plan: plan.trim(), validUntil: validUntil.trim() || undefined }),
+      })
+    );
+  } else if (kind === 'upgrade') {
+    if (!confirm(`${args[1] === 'approved' ? 'Approve' : 'Reject'} this upgrade request?`)) return;
+    runAction(() =>
+      api(`/upgrade-requests/${args[0]}`, { method: 'PATCH', body: JSON.stringify({ status: args[1] }) })
+    );
+  } else if (kind === 'notify' || kind === 'broadcast') {
+    const title = prompt('Notification title:');
+    if (!title) return;
+    const body = prompt('Message:');
+    if (!body) return;
+    runAction(() =>
+      api('/notifications', {
+        method: 'POST',
+        body: JSON.stringify({ companyId: kind === 'notify' ? args[0] : undefined, title, body }),
+      })
+    );
+  } else if (kind === 'saveConfig') {
+    const body = {};
+    tableContainer.querySelectorAll('[data-cfg]').forEach((el) => {
+      body[el.dataset.cfg] = el.type === 'checkbox' ? el.checked : el.value.trim();
+    });
+    runAction(() => api('/app-config', { method: 'PUT', body: JSON.stringify(body) }));
   } else if (kind === 'removeMember') {
     if (!confirm('Remove this user from the company?')) return;
     runAction(() => api(`/companies/${args[0]}/members/${args[1]}`, { method: 'DELETE' }));

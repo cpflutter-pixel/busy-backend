@@ -78,6 +78,7 @@ const voucherSchema = new mongoose.Schema(
     },
     items: { type: [voucherLineItemSchema], default: [] },
     notes: { type: String },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     // Idempotency key from the app so a retried upload never duplicates.
     clientId: { type: String },
     isPosted: { type: Boolean, default: false },

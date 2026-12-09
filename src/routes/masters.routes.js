@@ -4,7 +4,9 @@ const Item = require('../models/Item');
 const Party = require('../models/Party');
 const { requireAuth } = require('../middleware/auth');
 const { ApiError } = require('../middleware/errorHandler');
-const { requireCompanyAccess, requireValidIdParam, pick } = require('../middleware/companyAccess');
+const { requireCompanyAccess, requireValidIdParam, requireRight, pick } = require('../middleware/companyAccess');
+const { notify } = require('../services/notify.service');
+const canCreate = requireRight('masterCreate');
 const { isReferenced } = require('../services/voucher.service');
 const MasterLookup = require('../models/MasterLookup');
 const { ensureDefaults, resolveLookup } = require('../services/masterDefaults');
@@ -116,8 +118,13 @@ function escapeRegex(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function approvalFrom(body) {
-  return APPROVAL_VALUES.includes(body.approvalStatus) ? body.approvalStatus : undefined;
+/** Only users who may approve masters can set the approval status directly. */
+function approvalFrom(body, req) {
+  if (!APPROVAL_VALUES.includes(body.approvalStatus)) return undefined;
+  if (req && !req.membership?.rights?.masterApprove) {
+    return body.approvalStatus === 'approved' ? 'pending' : body.approvalStatus;
+  }
+  return body.approvalStatus;
 }
 
 function crud(path, Model, fields, label) {
@@ -137,7 +144,7 @@ function crud(path, Model, fields, label) {
     }
   });
 
-  router.post(`/${path}`, requireCompanyAccess, async (req, res, next) => {
+  router.post(`/${path}`, requireCompanyAccess, canCreate, async (req, res, next) => {
     try {
       // Retried upload of an offline record → return the one already created.
       const clientId = typeof req.body.clientId === 'string' && req.body.clientId.trim()
@@ -154,7 +161,8 @@ function crud(path, Model, fields, label) {
         ...data,
         [cfg.opening]: opening,
         [cfg.running]: opening,
-        approvalStatus: approvalFrom(req.body),
+        approvalStatus: approvalFrom(req.body, req),
+        createdBy: req.user.userId,
         companyId: req.companyId,
         clientId,
       });
@@ -164,7 +172,7 @@ function crud(path, Model, fields, label) {
     }
   });
 
-  router.put(`/${path}/:id`, requireValidIdParam, requireCompanyAccess, async (req, res, next) => {
+  router.put(`/${path}/:id`, requireValidIdParam, requireCompanyAccess, canCreate, async (req, res, next) => {
     try {
       const cfg = OPENING[Model.modelName];
       const current = await Model.findOne({ _id: req.params.id, companyId: req.companyId });
@@ -173,7 +181,7 @@ function crud(path, Model, fields, label) {
       const update = {
         $set: await normalize(Model.modelName, req.companyId, pick(req.body, fields), false, req.params.id),
       };
-      const approval = approvalFrom(req.body);
+      const approval = approvalFrom(req.body, req);
       if (approval) update.$set.approvalStatus = approval;
       const opening = req.body[cfg.opening] !== undefined ? readOpening(req.body, cfg) : undefined;
       if (opening !== undefined) {
@@ -193,7 +201,7 @@ function crud(path, Model, fields, label) {
     }
   });
 
-  router.delete(`/${path}/:id`, requireValidIdParam, requireCompanyAccess, async (req, res, next) => {
+  router.delete(`/${path}/:id`, requireValidIdParam, requireCompanyAccess, canCreate, async (req, res, next) => {
     try {
       const exists = await Model.exists({ _id: req.params.id, companyId: req.companyId });
       if (!exists) throw new ApiError(404, `${label} not found`, 'NOT_FOUND');
@@ -212,7 +220,7 @@ function crud(path, Model, fields, label) {
     }
   });
 
-  router.patch(`/${path}/:id/approval`, requireValidIdParam, requireCompanyAccess, async (req, res, next) => {
+  router.patch(`/${path}/:id/approval`, requireValidIdParam, requireCompanyAccess, requireRight('masterApprove'), async (req, res, next) => {
     try {
       const status = req.body.status;
       if (!APPROVAL_VALUES.includes(status)) {
@@ -224,6 +232,15 @@ function crud(path, Model, fields, label) {
         { new: true }
       );
       if (!doc) throw new ApiError(404, `${label} not found`, 'NOT_FOUND');
+      if (doc.createdBy && String(doc.createdBy) !== String(req.user.userId) && status !== 'pending') {
+        await notify(req.companyId, {
+          userId: doc.createdBy,
+          title: `${label} ${status}`,
+          body: `${doc.name} was ${status}.`,
+          route: Model.modelName === 'Party' ? 'party' : 'item',
+          refId: String(doc._id),
+        });
+      }
       res.json({ data: doc });
     } catch (err) {
       next(err);
@@ -261,7 +278,7 @@ for (const [path, kind] of Object.entries(LOOKUP_PATHS)) {
     }
   });
 
-  router.post(`/${path}`, requireCompanyAccess, async (req, res, next) => {
+  router.post(`/${path}`, requireCompanyAccess, canCreate, async (req, res, next) => {
     try {
       const doc = await MasterLookup.create({
         companyId: req.companyId,
@@ -275,7 +292,7 @@ for (const [path, kind] of Object.entries(LOOKUP_PATHS)) {
     }
   });
 
-  router.put(`/${path}/:id`, requireValidIdParam, requireCompanyAccess, async (req, res, next) => {
+  router.put(`/${path}/:id`, requireValidIdParam, requireCompanyAccess, canCreate, async (req, res, next) => {
     try {
       const row = await MasterLookup.findOne({ _id: req.params.id, companyId: req.companyId, kind });
       if (!row) throw new ApiError(404, 'Not found', 'NOT_FOUND');
@@ -295,7 +312,7 @@ for (const [path, kind] of Object.entries(LOOKUP_PATHS)) {
     }
   });
 
-  router.delete(`/${path}/:id`, requireValidIdParam, requireCompanyAccess, async (req, res, next) => {
+  router.delete(`/${path}/:id`, requireValidIdParam, requireCompanyAccess, canCreate, async (req, res, next) => {
     try {
       const row = await MasterLookup.findOne({ _id: req.params.id, companyId: req.companyId, kind });
       if (!row) throw new ApiError(404, 'Not found', 'NOT_FOUND');
