@@ -248,6 +248,7 @@ document.getElementById('cfSubmit').addEventListener('click', async () => {
   const body = {
     name: document.getElementById('cfName').value.trim(),
     gstin: document.getElementById('cfGstin').value.trim(),
+    stateCode: document.getElementById('cfState').value.trim(),
     address: document.getElementById('cfAddress').value.trim(),
     ownerIdentifier: document.getElementById('cfOwner').value.trim(),
   };
@@ -309,12 +310,16 @@ tableContainer.addEventListener('click', (e) => {
     if (name === null) return;
     const gstin = prompt('GSTIN (leave blank if none):', company.gstin || '');
     if (gstin === null) return;
+    const stateCode = gstin.trim()
+      ? ''
+      : prompt('State code (e.g. 24 for Gujarat):', company.stateCode || '');
+    if (stateCode === null) return;
     const address = prompt('Address:', company.address || '');
     if (address === null) return;
     runAction(() =>
       api(`/companies/${args[0]}`, {
         method: 'PATCH',
-        body: JSON.stringify({ name: name.trim(), gstin: gstin.trim(), address: address.trim() }),
+        body: JSON.stringify({ name: name.trim(), gstin: gstin.trim(), stateCode: stateCode.trim(), address: address.trim() }),
       })
     );
   }

@@ -1,0 +1,42 @@
+[
+  {
+    "name": "intra-state 18%",
+    "input": { "companyStateCode": "24", "placeOfSupply": "24",
+      "lines": [{ "qty": 5, "rate": 100, "taxPercent": 18 }] },
+    "expect": { "isInterState": false, "subTotal": 500, "cgst": 45, "sgst": 45, "igst": 0, "roundOff": 0, "totalAmount": 590 }
+  },
+  {
+    "name": "inter-state 12%",
+    "input": { "companyStateCode": "24", "placeOfSupply": "27",
+      "lines": [{ "qty": 2, "rate": 250, "taxPercent": 12 }] },
+    "expect": { "isInterState": true, "subTotal": 500, "cgst": 0, "sgst": 0, "igst": 60, "totalAmount": 560 }
+  },
+  {
+    "name": "unknown party state is intra-state",
+    "input": { "companyStateCode": "24",
+      "lines": [{ "qty": 1, "rate": 100, "taxPercent": 5 }] },
+    "expect": { "isInterState": false, "cgst": 2.5, "sgst": 2.5, "totalAmount": 105 }
+  },
+  {
+    "name": "line discount, bill discount spread, freight, round off",
+    "input": { "companyStateCode": "24", "placeOfSupply": "24", "billDiscount": 100, "otherCharges": 50.4,
+      "lines": [
+        { "qty": 3, "rate": 333.33, "discountPercent": 10, "taxPercent": 18 },
+        { "qty": 1, "rate": 101, "taxPercent": 5 }
+      ] },
+    "expect": { "grossAmount": 1100.99, "lineDiscountTotal": 100, "billDiscount": 100, "subTotal": 900.99,
+      "cgst": 75.19, "sgst": 75.17, "taxAmount": 150.36, "roundOff": 0.25, "totalAmount": 1102 }
+  },
+  {
+    "name": "odd paise split CGST/SGST",
+    "input": { "companyStateCode": "24", "placeOfSupply": "24",
+      "lines": [{ "qty": 1, "rate": 10.01, "taxPercent": 5 }] },
+    "expect": { "cgst": 0.25, "sgst": 0.25, "taxAmount": 0.5, "roundOff": 0.49, "totalAmount": 11 }
+  },
+  {
+    "name": "round off disabled",
+    "input": { "companyStateCode": "24", "placeOfSupply": "24", "roundOff": false,
+      "lines": [{ "qty": 1, "rate": 10.4, "taxPercent": 0 }] },
+    "expect": { "roundOff": 0, "totalAmount": 10.4 }
+  }
+]

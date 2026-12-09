@@ -6,7 +6,9 @@
 const mongoose = require('mongoose');
 
 const FinancialYear = require('../models/FinancialYear');
+const Company = require('../models/Company');
 const Item = require('../models/Item');
+const { computeInvoice } = require('./tax.service');
 const Party = require('../models/Party');
 const Voucher = require('../models/Voucher');
 const VoucherSeries = require('../models/VoucherSeries');
@@ -123,6 +125,7 @@ async function buildVoucherData(companyId, body, session, { existingType, existi
 
   // Party (required for everything except stock transfers).
   const needsParty = !voucherType.startsWith('stockTransfer');
+  let partyState;
   if (needsParty) {
     if (!mongoose.isValidObjectId(body.partyId)) throw bad('Please select a party.');
     const party = await Party.findOne({ _id: body.partyId, companyId }).session(session || null);
@@ -130,6 +133,7 @@ async function buildVoucherData(companyId, body, session, { existingType, existi
     ensureActive(party, 'Party');
     data.partyId = party._id;
     data.partyName = party.name;
+    partyState = party.stateCode || (party.gstin ? party.gstin.slice(0, 2) : undefined);
   } else {
     data.partyId = undefined;
     data.partyName = String(body.partyName || 'Stock Transfer').slice(0, 120);
@@ -145,42 +149,85 @@ async function buildVoucherData(companyId, body, session, { existingType, existi
     const items = await Item.find({ _id: { $in: ids }, companyId }).session(session || null);
     const byId = new Map(items.map((i) => [String(i._id), i]));
 
-    let subTotal = 0;
-    let taxTotal = 0;
-    data.items = lines.map((l) => {
+    const checked = lines.map((l) => {
       const item = byId.get(String(l.itemId));
       if (!item) throw bad('An item in this voucher was not found.');
       ensureActive(item, 'Item');
       const qty = Number(l.qty);
       const rate = Number(l.rate);
       const taxPercent = Number(l.taxPercent ?? 0);
+      const discountPercent = Number(l.discountPercent ?? 0);
       if (!(qty > 0)) throw bad(`Quantity for ${item.name} must be more than 0.`);
       if (!(rate >= 0)) throw bad(`Rate for ${item.name} cannot be negative.`);
       if (!(taxPercent >= 0 && taxPercent <= 28)) throw bad('GST % must be between 0 and 28.');
-      const taxableAmount = round2(qty * rate);
-      const taxAmount = round2((taxableAmount * taxPercent) / 100);
-      subTotal += taxableAmount;
-      taxTotal += taxAmount;
+      if (!(discountPercent >= 0 && discountPercent <= 100)) throw bad('Discount % must be between 0 and 100.');
       return {
         itemId: item._id,
         itemName: item.name,
         unit: item.unit,
+        hsnCode: item.hsnCode || undefined,
         qty,
         rate,
         taxPercent,
-        taxableAmount,
-        taxAmount,
-        lineTotal: round2(taxableAmount + taxAmount),
+        discountPercent,
       };
     });
-    data.taxAmount = round2(taxTotal);
-    data.totalAmount = round2(subTotal + taxTotal);
+
+    const billDiscount = Number(body.billDiscount ?? 0);
+    const otherCharges = Number(body.otherCharges ?? 0);
+    if (!(billDiscount >= 0)) throw bad('Bill discount cannot be negative.');
+    if (!(otherCharges >= 0)) throw bad('Other charges cannot be negative.');
+
+    const company = await Company.findById(companyId).select('stateCode gstin').session(session || null).lean();
+    const companyState = company?.stateCode || (company?.gstin ? company.gstin.slice(0, 2) : undefined);
+    const inv = computeInvoice({
+      lines: checked,
+      companyStateCode: companyState,
+      placeOfSupply: partyState,
+      billDiscount,
+      otherCharges,
+      roundOff: body.roundOff !== false,
+    });
+    data.items = inv.lines.map((l) => ({
+      itemId: l.itemId,
+      itemName: l.itemName,
+      unit: l.unit,
+      hsnCode: l.hsnCode,
+      qty: l.qty,
+      rate: l.rate,
+      taxPercent: l.taxPercent,
+      discountPercent: l.discountPercent,
+      discountAmount: l.discountAmount,
+      billDiscountShare: l.billDiscountShare,
+      taxableAmount: l.taxableAmount,
+      cgst: l.cgst,
+      sgst: l.sgst,
+      igst: l.igst,
+      taxAmount: l.taxAmount,
+      lineTotal: l.lineTotal,
+    }));
+    Object.assign(data, {
+      placeOfSupply: inv.placeOfSupply,
+      isInterState: inv.isInterState,
+      subTotal: inv.subTotal,
+      cgst: inv.cgst,
+      sgst: inv.sgst,
+      igst: inv.igst,
+      billDiscount: inv.billDiscount,
+      otherCharges: inv.otherCharges,
+      roundOff: inv.roundOff,
+      taxAmount: inv.taxAmount,
+      totalAmount: inv.totalAmount,
+    });
   } else {
     const amount = round2(body.totalAmount);
     if (!(amount > 0)) throw bad('Amount must be more than 0.');
     data.items = [];
-    data.taxAmount = 0;
-    data.totalAmount = amount;
+    Object.assign(data, {
+      taxAmount: 0, subTotal: 0, cgst: 0, sgst: 0, igst: 0,
+      billDiscount: 0, otherCharges: 0, roundOff: 0, isInterState: false,
+      placeOfSupply: undefined, totalAmount: amount,
+    });
   }
 
   if (CASH_TYPES.has(voucherType)) {

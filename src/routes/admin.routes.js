@@ -73,7 +73,14 @@ function cleanCompanyBody(body) {
     }
     data.stateCode = data.gstin ? data.gstin.slice(0, 2) : undefined;
   }
-  if (body.stateCode && !data.gstin) data.stateCode = String(body.stateCode).trim();
+  if (body.stateCode && !data.gstin) {
+    const code = String(body.stateCode).trim().padStart(2, '0');
+    const n = Number(code);
+    if (!/^[0-9]{2}$/.test(code) || !((n >= 1 && n <= 38) || n === 97)) {
+      throw new ApiError(400, 'State code must be a GST state code (01-38 or 97).', 'VALIDATION_ERROR');
+    }
+    data.stateCode = code;
+  }
   return data;
 }
 

@@ -25,7 +25,7 @@ async function createCompany(ownerIdentifier, name = 'Shree Traders') {
   const res = await request(app)
     .post('/api/v1/admin/companies')
     .set(admin)
-    .send({ name, ownerIdentifier, fyStartYear: 2026 })
+    .send({ name, ownerIdentifier, fyStartYear: 2026, stateCode: '24' })
     .expect(201);
   return String(res.body.data._id);
 }
@@ -386,5 +386,40 @@ describe('inactive masters', () => {
       400
     );
     expect(res.body.message).toMatch(/inactive/);
+  });
+});
+
+describe('P4 GST on vouchers', () => {
+  test('same state → CGST+SGST; other state → IGST; discounts, freight and round off', async () => {
+    const b = await setupBooks();
+    const local = await b.voucher({
+      voucherType: 'sale',
+      partyId: b.partyId, // no state → company state (24)
+      items: [{ itemId: b.itemId, qty: 5, rate: 100, taxPercent: 18 }],
+    });
+    expect([local.body.data.cgst, local.body.data.sgst, local.body.data.igst]).toEqual([45, 45, 0]);
+    expect(local.body.data.placeOfSupply).toBe('24');
+
+    const outside = (
+      await request(app).post('/api/v1/masters/parties').set(b.owner)
+        .send({ companyId: b.companyId, name: 'Pune Traders', gstin: '27ABCDE1234F1Z5' }).expect(201)
+    ).body.data._id;
+    const res = await b.voucher({
+      voucherType: 'sale',
+      partyId: outside,
+      billDiscount: 10,
+      otherCharges: 20.3,
+      items: [{ itemId: b.itemId, qty: 2, rate: 105, discountPercent: 10, taxPercent: 12 }],
+    });
+    const v = res.body.data;
+    // 210 − 21 (10%) = 189 − 10 bill discount = 179 taxable; IGST 21.48; +20.3 = 220.78 → 221
+    expect(v.isInterState).toBe(true);
+    expect([v.subTotal, v.igst, v.cgst, v.roundOff, v.totalAmount]).toEqual([179, 21.48, 0, 0.22, 221]);
+    expect((await b.get('parties', outside)).closingBalance).toBe(221);
+
+    await b.voucher(
+      { voucherType: 'sale', partyId: outside, items: [{ itemId: b.itemId, qty: 1, rate: 1, discountPercent: 120 }] },
+      400
+    );
   });
 });
