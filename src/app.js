@@ -27,7 +27,7 @@ if (process.env.NODE_ENV !== 'test') app.use(morgan('tiny'));
 app.use(
   rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 300,
+    max: Number(process.env.API_RATE_LIMIT) || 300,
     standardHeaders: true,
     legacyHeaders: false,
   })

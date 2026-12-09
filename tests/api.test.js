@@ -6,6 +6,7 @@ process.env.JWT_SECRET = 'test_secret_that_is_definitely_longer_than_32_chars';
 process.env.ADMIN_KEY = 'test-admin-key-123';
 process.env.FIXED_DEV_OTP = '1234';
 process.env.OTP_RATE_LIMIT = '1000';
+process.env.API_RATE_LIMIT = '100000';
 
 const app = require('../src/app');
 
@@ -431,5 +432,82 @@ describe('P5 idempotent master upload', () => {
     const first = await request(app).post('/api/v1/masters/parties').set(b.owner).send(body).expect(201);
     const again = await request(app).post('/api/v1/masters/parties').set(b.owner).send(body).expect(200);
     expect(again.body.data._id).toBe(first.body.data._id);
+  });
+});
+
+describe('P6 reports', () => {
+  async function books() {
+    const b = await setupBooks(); // Ramesh (debtor), Cash opening 1000, Pen opening 20
+    const supplier = (
+      await request(app).post('/api/v1/masters/parties').set(b.owner)
+        .send({ companyId: b.companyId, name: 'Supplier', groupName: 'Sundry Creditors', openingBalance: -500 }).expect(201)
+    ).body.data._id;
+    await request(app).put(`/api/v1/masters/parties/${b.partyId}`).set(b.owner)
+      .send({ companyId: b.companyId, openingBalance: 200, creditDays: 10 }).expect(200);
+    await request(app).put(`/api/v1/masters/items/${b.itemId}`).set(b.owner)
+      .send({ companyId: b.companyId, purchasePrice: 8 }).expect(200);
+    const v = (body, date) => b.voucher({ ...body, ...(date ? { date } : {}) });
+    await v({ voucherType: 'sale', partyId: b.partyId, items: [{ itemId: b.itemId, qty: 5, rate: 100, taxPercent: 18 }] }, '2026-11-01'); // 590
+    await v({ voucherType: 'receipt', partyId: b.partyId, accountId: b.cashId, totalAmount: 300 }, '2026-11-20');
+    await v({ voucherType: 'purchase', partyId: supplier, items: [{ itemId: b.itemId, qty: 10, rate: 8, taxPercent: 5 }] }, '2026-11-25'); // 84
+    await v({ voucherType: 'payment', partyId: supplier, accountId: b.cashId, totalAmount: 100 }, '2026-12-01');
+    const get = async (kind, q = '') =>
+      (await request(app).get(`/api/v1/reports/${kind}?companyId=${b.companyId}${q}`).set(b.owner).expect(200)).body;
+    return { ...b, supplier, get };
+  }
+
+  test('ledger has opening, running balance and matches the party balance', async () => {
+    const b = await books();
+    const all = await b.get('accountLedger', `&partyId=${b.partyId}`);
+    const t = Object.fromEntries(all.totals.map((x) => [x.label, x.value]));
+    expect(t.Opening).toBe('₹200.00 Dr');
+    expect(t.Closing).toBe('₹490.00 Dr'); // 200 + 590 − 300
+    expect((await b.get('accountLedger', `&partyId=${b.partyId}&from=2026-11-15`)).totals[0].value).toBe('₹790.00 Dr');
+    const cash = await b.get('cashBook');
+    expect(cash.totals.find((x) => x.label === 'Closing').value).toBe('₹1,200.00 Dr'); // 1000 + 300 − 100
+  });
+
+  test('trial balance balances', async () => {
+    const b = await books();
+    const tb = await b.get('trialBalance');
+    expect(tb.totals.find((x) => x.label === 'Difference').value).toBe('₹0.00');
+    expect(tb.rows.map((r) => r.primaryLabel)).toEqual(
+      expect.arrayContaining(['Sales Accounts', 'Purchase Accounts', 'Duties & Taxes', 'Cash-in-Hand'])
+    );
+  });
+
+  test('bills: FIFO matching, due dates and ageing', async () => {
+    const b = await books();
+    const bills = await b.get('billsReceivablePayable', '&to=2026-12-09');
+    const t = Object.fromEntries(bills.totals.map((x) => [x.label, x.value]));
+    expect(t.Receivable).toBe('₹490.00'); // receipt 300 cleared opening 200 + 100 of the sale
+    expect(t.Payable).toBe('₹484.00'); // 500 opening + 84 − 100
+    const ramesh = bills.rows.find((r) => r.primaryLabel.startsWith('Ramesh'));
+    expect(ramesh.amountLabel).toBe('₹490.00 Receivable');
+    expect(ramesh.secondaryLabel).toContain('due 2026-11-11');
+    const ageing = await b.get('billsAgeing', '&to=2026-12-09');
+    expect(ageing.totals.find((x) => x.label === '1-30 days').value).toBe('₹490.00');
+  });
+
+  test('stock status value, stock ledger, GST summary', async () => {
+    const b = await books();
+    const stock = await b.get('stockStatus');
+    expect(stock.rows[0].amountLabel).toBe('25 Pcs'); // 20 − 5 + 10
+    expect(stock.totals[0].value).toBe('₹200.00'); // 25 × 8
+    const led = await b.get('stockLedger', `&itemId=${b.itemId}&from=2026-11-10`);
+    expect(led.totals.find((x) => x.label === 'Opening').value).toBe('15 Pcs');
+    const gst = await b.get('gstFiling');
+    const g = Object.fromEntries(gst.totals.map((x) => [x.label, x.value]));
+    expect(g['Output tax']).toBe('₹90.00');
+    expect(g['Input tax credit']).toBe('₹4.00');
+    expect(g['Net GST payable']).toBe('₹86.00');
+  });
+
+  test('every listed report runs', async () => {
+    const b = await books();
+    for (const kind of require('../src/services/reports.service').SUPPORTED_REPORTS) {
+      const r = await b.get(kind, '&from=2026-04-01&to=2027-03-31');
+      expect(Array.isArray(r.rows)).toBe(true);
+    }
   });
 });
