@@ -9,6 +9,8 @@ const itemSchema = new mongoose.Schema(
     hsnCode: { type: String, trim: true },
     barcode: { type: String, trim: true, index: true },
     salePrice: { type: Number, default: 0 },
+    openingStock: { type: Number, default: 0 },
+    // Opening + all posted vouchers. Changed only by the posting service.
     stockQty: { type: Number, default: 0 },
     approvalStatus: {
       type: String,

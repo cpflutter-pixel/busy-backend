@@ -1,32 +1,60 @@
 const express = require('express');
+const mongoose = require('mongoose');
 
 const Voucher = require('../models/Voucher');
 const { requireAuth } = require('../middleware/auth');
 const { ApiError } = require('../middleware/errorHandler');
+const { requireCompanyAccess, requireValidIdParam } = require('../middleware/companyAccess');
 
 const router = express.Router();
 router.use(requireAuth);
 
-// GET /api/v1/vouchers
-router.get('/', async (req, res, next) => {
-  try {
-    const companyId = req.query.companyId || req.headers['x-company-id'];
-    const filter = { companyId };
-    if (req.query.type) filter.voucherType = req.query.type;
-    if (req.query.syncStatus) filter.syncStatus = req.query.syncStatus;
-    if (req.query.approvalStatus) filter.approvalStatus = req.query.approvalStatus;
+const svc = require('../services/voucher.service');
 
-    const vouchers = await Voucher.find(filter).sort({ createdAt: -1 }).lean();
-    res.json({ data: vouchers });
+const APPROVAL_VALUES = ['pending', 'approved', 'rejected'];
+
+// GET /api/v1/vouchers
+router.get('/', requireCompanyAccess, async (req, res, next) => {
+  try {
+    const filter = { companyId: req.companyId };
+    if (req.query.type) filter.voucherType = String(req.query.type);
+    if (req.query.syncStatus) filter.syncStatus = String(req.query.syncStatus);
+    if (req.query.approvalStatus) filter.approvalStatus = String(req.query.approvalStatus);
+
+    const limit = Math.min(Number(req.query.limit) || 200, 500);
+    const data = await Voucher.find(filter)
+      .select('-postings')
+      .sort({ date: -1, seriesNo: -1, createdAt: -1 })
+      .limit(limit)
+      .lean();
+    res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/v1/vouchers/sync  (declared before /:id routes)
+router.post('/sync', requireCompanyAccess, async (req, res, next) => {
+  try {
+    const ids = (Array.isArray(req.body.voucherIds) ? req.body.voucherIds : []).filter((id) =>
+      mongoose.isValidObjectId(id)
+    );
+    const result = await Voucher.updateMany(
+      { _id: { $in: ids }, companyId: req.companyId },
+      { syncStatus: 'synced' }
+    );
+    res.json({ success: true, syncedCount: result.modifiedCount });
   } catch (err) {
     next(err);
   }
 });
 
 // GET /api/v1/vouchers/:id
-router.get('/:id', async (req, res, next) => {
+router.get('/:id', requireValidIdParam, requireCompanyAccess, async (req, res, next) => {
   try {
-    const v = await Voucher.findById(req.params.id).lean();
+    const v = await Voucher.findOne({ _id: req.params.id, companyId: req.companyId })
+      .select('-postings')
+      .lean();
     if (!v) throw new ApiError(404, 'Voucher not found', 'NOT_FOUND');
     res.json({ data: v });
   } catch (err) {
@@ -34,21 +62,20 @@ router.get('/:id', async (req, res, next) => {
   }
 });
 
-// POST /api/v1/vouchers
-router.post('/', async (req, res, next) => {
+// POST /api/v1/vouchers — number, totals and party/item names come from the server.
+router.post('/', requireCompanyAccess, async (req, res, next) => {
   try {
-    const voucher = await Voucher.create(req.body);
-    res.status(201).json({ data: voucher });
+    const { voucher, duplicate } = await svc.createVoucher(req.companyId, req.body);
+    res.status(duplicate ? 200 : 201).json({ data: voucher });
   } catch (err) {
     next(err);
   }
 });
 
-// PUT /api/v1/vouchers/:id
-router.put('/:id', async (req, res, next) => {
+// PUT /api/v1/vouchers/:id — reverses the old effects and posts the new ones.
+router.put('/:id', requireValidIdParam, requireCompanyAccess, async (req, res, next) => {
   try {
-    const voucher = await Voucher.findByIdAndUpdate(req.params.id, req.body, { new: true });
-    if (!voucher) throw new ApiError(404, 'Voucher not found', 'NOT_FOUND');
+    const voucher = await svc.updateVoucher(req.companyId, req.params.id, req.body);
     res.json({ data: voucher });
   } catch (err) {
     next(err);
@@ -56,14 +83,9 @@ router.put('/:id', async (req, res, next) => {
 });
 
 // POST /api/v1/vouchers/:id/cancel
-router.post('/:id/cancel', async (req, res, next) => {
+router.post('/:id/cancel', requireValidIdParam, requireCompanyAccess, async (req, res, next) => {
   try {
-    const voucher = await Voucher.findByIdAndUpdate(
-      req.params.id,
-      { approvalStatus: 'cancelled', notes: req.body.reason || 'Cancelled' },
-      { new: true }
-    );
-    if (!voucher) throw new ApiError(404, 'Voucher not found', 'NOT_FOUND');
+    const voucher = await svc.cancelVoucher(req.companyId, req.params.id, req.body.reason);
     res.json({ data: voucher });
   } catch (err) {
     next(err);
@@ -71,48 +93,23 @@ router.post('/:id/cancel', async (req, res, next) => {
 });
 
 // POST /api/v1/vouchers/:id/convert
-router.post('/:id/convert', async (req, res, next) => {
+router.post('/:id/convert', requireValidIdParam, requireCompanyAccess, async (req, res, next) => {
   try {
-    const source = await Voucher.findById(req.params.id).lean();
-    if (!source) throw new ApiError(404, 'Source voucher not found', 'NOT_FOUND');
-
-    const { _id, createdAt, updatedAt, ...rest } = source;
-    const converted = await Voucher.create({
-      ...rest,
-      voucherType: req.body.targetType || 'sale',
-      voucherNumber: `CONV-${Date.now().toString().slice(-4)}`,
-      syncStatus: 'unsynced',
-      approvalStatus: 'pending',
-    });
-    res.status(201).json({ data: converted });
-  } catch (err) {
-    next(err);
-  }
-});
-
-// POST /api/v1/vouchers/sync
-router.post('/sync', async (req, res, next) => {
-  try {
-    const ids = Array.isArray(req.body.voucherIds) ? req.body.voucherIds : [];
-    await Voucher.updateMany(
-      { _id: { $in: ids } },
-      { syncStatus: 'synced' }
-    );
-    res.json({ success: true, syncedCount: ids.length });
+    const voucher = await svc.convertOrder(req.companyId, req.params.id, req.body);
+    res.status(201).json({ data: voucher });
   } catch (err) {
     next(err);
   }
 });
 
 // PATCH /api/v1/vouchers/:id/approval
-router.patch('/:id/approval', async (req, res, next) => {
+router.patch('/:id/approval', requireValidIdParam, requireCompanyAccess, async (req, res, next) => {
   try {
-    const updated = await Voucher.findByIdAndUpdate(
-      req.params.id,
-      { approvalStatus: req.body.status },
-      { new: true }
-    );
-    if (!updated) throw new ApiError(404, 'Voucher not found', 'NOT_FOUND');
+    const status = req.body.status;
+    if (!APPROVAL_VALUES.includes(status)) {
+      throw new ApiError(400, 'Invalid approval status.', 'VALIDATION_ERROR');
+    }
+    const updated = await svc.setApproval(req.companyId, req.params.id, status);
     res.json({ data: updated });
   } catch (err) {
     next(err);

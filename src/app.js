@@ -17,10 +17,13 @@ const vouchersRoutes = require('./routes/vouchers.routes');
 
 const app = express();
 
+// Render / proxies send X-Forwarded-For; needed for correct rate limiting.
+app.set('trust proxy', 1);
+
 app.use(helmet());
 app.use(cors({ origin: process.env.CORS_ORIGIN || '*' }));
 app.use(express.json({ limit: '2mb' }));
-app.use(morgan('tiny'));
+if (process.env.NODE_ENV !== 'test') app.use(morgan('tiny'));
 app.use(
   rateLimit({
     windowMs: 15 * 60 * 1000,

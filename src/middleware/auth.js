@@ -13,8 +13,7 @@ function requireAuth(req, res, next) {
   }
 
   try {
-    const secret = process.env.JWT_SECRET || 'dev_secret_change_me';
-    req.user = jwt.verify(token, secret);
+    req.user = jwt.verify(token, process.env.JWT_SECRET);
     return next();
   } catch {
     return res.status(401).json({

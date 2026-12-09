@@ -7,6 +7,9 @@ const partySchema = new mongoose.Schema(
     groupName: { type: String, required: true, default: 'Sundry Debtors' },
     gstin: { type: String, trim: true },
     phone: { type: String, trim: true },
+    // Opening balance entered by the user (+ = Dr / receivable, - = Cr / payable).
+    openingBalance: { type: Number, default: 0 },
+    // Opening + all posted vouchers. Changed only by the posting service.
     closingBalance: { type: Number, default: 0 },
     approvalStatus: {
       type: String,

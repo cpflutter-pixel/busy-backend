@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BUSY Admin Panel</title>
+  <title>FinBook Admin Console</title>
   <style>
     :root {
       --bg: #f4f6fa;
@@ -89,13 +89,22 @@
       margin-right: 8px;
     }
     .hidden { display: none; }
+    .form-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .form-row input, .form-row select { width: 220px; margin: 0; }
+    select { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+    .msg { font-size: 13px; margin: 6px 0 0; }
+    .msg.error { color: var(--error); }
+    .msg.ok { color: var(--success); }
+    .chip { display: inline-block; background: #eef2f7; border-radius: 999px; padding: 2px 8px; margin: 2px; font-size: 12px; }
+    .chip button { border: none; background: none; color: var(--error); cursor: pointer; font-weight: 700; }
+    .muted { color: var(--muted); font-size: 12px; }
     .table-wrap { overflow-x: auto; }
   </style>
 </head>
 <body>
   <header>
     <div>
-      <h1>BUSY Admin Panel</h1>
+      <h1>FinBook Admin Console</h1>
       <small>MongoDB Atlas Live Console</small>
     </div>
     <div>
@@ -107,7 +116,7 @@
   <div class="container">
     <div id="loginBox" class="card">
       <h3>Admin Sign In</h3>
-      <p style="color: var(--muted); font-size: 14px;">Enter your Admin Key (default: <code>busy-admin-2026</code> or your Render <code>ADMIN_KEY</code>).</p>
+      <p style="color: var(--muted); font-size: 14px;">Enter the <code>ADMIN_KEY</code> configured on your server.</p>
       <input id="adminKeyInput" type="password" placeholder="Admin Key" />
       <button id="loginBtn" class="btn btn-primary" style="padding: 10px 16px;">Sign In</button>
       <p id="loginError" style="color: var(--error); font-size: 13px;"></p>
@@ -122,6 +131,21 @@
         <button class="tab" data-tab="items">Items</button>
         <button class="tab" data-tab="companies">Companies</button>
         <button class="tab" data-tab="users">Users</button>
+      </div>
+
+      <div id="companyForm" class="card hidden">
+        <h3 style="margin-top:0">Create company &amp; assign to user</h3>
+        <div class="form-row">
+          <input id="cfName" placeholder="Company name *" />
+          <input id="cfGstin" placeholder="GSTIN (optional)" maxlength="15" />
+          <input id="cfAddress" placeholder="Address (optional)" />
+        </div>
+        <div class="form-row">
+          <input id="cfOwner" placeholder="Owner email or mobile *" />
+          <input id="cfFy" type="number" placeholder="FY start year (e.g. 2026)" />
+          <button id="cfSubmit" class="btn btn-primary" style="padding:10px 16px">Create company</button>
+        </div>
+        <p id="cfMsg" class="msg"></p>
       </div>
 
       <div class="card table-wrap">
