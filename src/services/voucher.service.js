@@ -422,7 +422,16 @@ async function convertOrder(companyId, id, body) {
       voucherType: 'sale',
       date: body && DATE_RE.test(body.date || '') ? body.date : today,
       partyId: source.partyId,
-      items: source.items.map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate, taxPercent: l.taxPercent })),
+      // Same lines, discounts and charges as the order, so the totals match.
+      items: source.items.map((l) => ({
+        itemId: l.itemId,
+        qty: l.qty,
+        rate: l.rate,
+        taxPercent: l.taxPercent,
+        discountPercent: l.discountPercent || 0,
+      })),
+      billDiscount: source.billDiscount || 0,
+      otherCharges: source.otherCharges || 0,
       notes: `Converted from ${source.voucherNumber}`,
     },
     { convertedFromId: source._id }

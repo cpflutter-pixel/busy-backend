@@ -282,6 +282,28 @@ describe('vouchers & posting engine', () => {
     await request(app).post(`/api/v1/vouchers/${id}/convert`).set(b.owner).send({ companyId: b.companyId }).expect(409);
   });
 
+  test('converted sale keeps the order discounts and charges', async () => {
+    const b = await setupBooks();
+    const order = await b.voucher({
+      voucherType: 'salesOrder',
+      partyId: b.partyId,
+      billDiscount: 5,
+      otherCharges: 20,
+      items: [{ itemId: b.itemId, qty: 4, rate: 100, taxPercent: 18, discountPercent: 10 }],
+    });
+    const sale = await request(app)
+      .post(`/api/v1/vouchers/${order.body.data._id}/convert`)
+      .set(b.owner)
+      .send({ companyId: b.companyId, date: order.body.data.date })
+      .expect(201);
+    const s = sale.body.data;
+    expect(s.totalAmount).toBe(order.body.data.totalAmount);
+    expect(s.billDiscount).toBe(5);
+    expect(s.otherCharges).toBe(20);
+    expect(s.items[0].discountPercent).toBe(10);
+    expect(s.date).toBe(order.body.data.date);
+  });
+
   test('party/item used in vouchers cannot be deleted; opening edit shifts balance', async () => {
     const b = await setupBooks();
     await b.voucher({ voucherType: 'sale', partyId: b.partyId, items: [{ itemId: b.itemId, qty: 5, rate: 10 }] });
