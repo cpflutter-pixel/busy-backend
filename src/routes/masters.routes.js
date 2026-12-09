@@ -139,6 +139,14 @@ function crud(path, Model, fields, label) {
 
   router.post(`/${path}`, requireCompanyAccess, async (req, res, next) => {
     try {
+      // Retried upload of an offline record → return the one already created.
+      const clientId = typeof req.body.clientId === 'string' && req.body.clientId.trim()
+        ? req.body.clientId.trim().slice(0, 64)
+        : undefined;
+      if (clientId) {
+        const already = await Model.findOne({ companyId: req.companyId, clientId });
+        if (already) return res.status(200).json({ data: already });
+      }
       const cfg = OPENING[Model.modelName];
       const opening = readOpening(req.body, cfg) || 0;
       const data = await normalize(Model.modelName, req.companyId, pick(req.body, fields), true);
@@ -148,6 +156,7 @@ function crud(path, Model, fields, label) {
         [cfg.running]: opening,
         approvalStatus: approvalFrom(req.body),
         companyId: req.companyId,
+        clientId,
       });
       res.status(201).json({ data: doc });
     } catch (err) {

@@ -423,3 +423,13 @@ describe('P4 GST on vouchers', () => {
     );
   });
 });
+
+describe('P5 idempotent master upload', () => {
+  test('same clientId returns the existing party instead of a duplicate', async () => {
+    const b = await setupBooks();
+    const body = { companyId: b.companyId, name: 'Offline Party', clientId: 'party_123' };
+    const first = await request(app).post('/api/v1/masters/parties').set(b.owner).send(body).expect(201);
+    const again = await request(app).post('/api/v1/masters/parties').set(b.owner).send(body).expect(200);
+    expect(again.body.data._id).toBe(first.body.data._id);
+  });
+});

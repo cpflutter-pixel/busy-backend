@@ -24,6 +24,8 @@ const partySchema = new mongoose.Schema(
     openingBalance: { type: Number, default: 0 },
     // Opening + all posted vouchers. Changed only by the posting service.
     closingBalance: { type: Number, default: 0 },
+    // Idempotency key from the app (offline-created record) so retried uploads never duplicate.
+    clientId: { type: String },
     approvalStatus: {
       type: String,
       enum: ['pending', 'approved', 'rejected'],
@@ -31,6 +33,11 @@ const partySchema = new mongoose.Schema(
     },
   },
   { timestamps: true }
+);
+
+partySchema.index(
+  { companyId: 1, clientId: 1 },
+  { unique: true, partialFilterExpression: { clientId: { $type: 'string' } } }
 );
 
 module.exports = mongoose.model('Party', partySchema);

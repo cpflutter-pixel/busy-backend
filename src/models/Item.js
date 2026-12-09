@@ -18,6 +18,8 @@ const itemSchema = new mongoose.Schema(
     openingStock: { type: Number, default: 0 },
     // Opening + all posted vouchers. Changed only by the posting service.
     stockQty: { type: Number, default: 0 },
+    // Idempotency key from the app (offline-created record) so retried uploads never duplicate.
+    clientId: { type: String },
     approvalStatus: {
       type: String,
       enum: ['pending', 'approved', 'rejected'],
@@ -25,6 +27,11 @@ const itemSchema = new mongoose.Schema(
     },
   },
   { timestamps: true }
+);
+
+itemSchema.index(
+  { companyId: 1, clientId: 1 },
+  { unique: true, partialFilterExpression: { clientId: { $type: 'string' } } }
 );
 
 module.exports = mongoose.model('Item', itemSchema);
