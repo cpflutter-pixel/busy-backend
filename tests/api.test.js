@@ -324,3 +324,67 @@ describe('dashboard & reports', () => {
     await request(app).get(`/api/v1/reports/bcnStockReport?companyId=${companyId}`).set(owner).expect(404);
   });
 });
+
+describe('P3 masters', () => {
+  test('groups and units are seeded; custom ones can be added, renamed and protected', async () => {
+    const b = await setupBooks();
+    const list = async (path) =>
+      (await request(app).get(`/api/v1/masters/${path}?companyId=${b.companyId}`).set(b.owner).expect(200)).body.data;
+    expect((await list('account-groups')).map((g) => g.name)).toContain('Sundry Creditors');
+    expect((await list('units')).map((u) => u.name)).toContain('Kg');
+
+    const g = await request(app).post('/api/v1/masters/item-groups').set(b.owner)
+      .send({ companyId: b.companyId, name: 'Stationery' }).expect(201);
+    await request(app).post('/api/v1/masters/item-groups').set(b.owner)
+      .send({ companyId: b.companyId, name: 'stationery' }).expect(409);
+    const item = await request(app).post('/api/v1/masters/items').set(b.owner)
+      .send({ companyId: b.companyId, name: 'Notebook', groupName: 'stationery', unit: 'pcs' }).expect(201);
+    expect(item.body.data.groupName).toBe('Stationery');
+    expect(item.body.data.unit).toBe('Pcs');
+
+    await request(app).delete(`/api/v1/masters/item-groups/${g.body.data._id}?companyId=${b.companyId}`)
+      .set(b.owner).expect(409);
+    await request(app).put(`/api/v1/masters/item-groups/${g.body.data._id}`).set(b.owner)
+      .send({ companyId: b.companyId, name: 'Office' }).expect(200);
+    expect((await b.get('items', item.body.data._id)).groupName).toBe('Office');
+
+    const sys = (await list('units')).find((u) => u.name === 'Pcs');
+    await request(app).delete(`/api/v1/masters/units/${sys._id}?companyId=${b.companyId}`).set(b.owner).expect(409);
+  });
+
+  test('party validation: unknown group, bad GSTIN, duplicate name; GSTIN fills state', async () => {
+    const b = await setupBooks();
+    const post = (body, code) =>
+      request(app).post('/api/v1/masters/parties').set(b.owner).send({ companyId: b.companyId, ...body }).expect(code);
+    await post({ name: 'X', groupName: 'Nope' }, 400);
+    await post({ name: 'X', gstin: '24ABCDE1234F1Z' }, 400);
+    await post({ name: 'ramesh stores' }, 409);
+    const ok = await post({ name: 'Mehta', gstin: '24abcde1234f1z5', creditDays: 30, pincode: '380001' }, 201);
+    expect(ok.body.data.stateCode).toBe('24');
+    expect(ok.body.data.gstRegType).toBe('regular');
+    await post({ name: 'Y', gstin: '24ABCDE1234F1Z5', stateCode: '27' }, 400);
+  });
+
+  test('item fields and filters', async () => {
+    const b = await setupBooks();
+    await request(app).post('/api/v1/masters/items').set(b.owner)
+      .send({ companyId: b.companyId, name: 'Old', gstRate: 7 }).expect(400);
+    await request(app).post('/api/v1/masters/items').set(b.owner)
+      .send({ companyId: b.companyId, name: 'Old', gstRate: 5, mrp: 50, reorderLevel: 3, isActive: false }).expect(201);
+    const active = await request(app).get(`/api/v1/masters/items?companyId=${b.companyId}&active=true`).set(b.owner);
+    expect(active.body.data.map((i) => i.name)).toEqual(['Pen']);
+  });
+});
+
+describe('inactive masters', () => {
+  test('inactive item is refused in a new voucher', async () => {
+    const b = await setupBooks();
+    await request(app).put(`/api/v1/masters/items/${b.itemId}`).set(b.owner)
+      .send({ companyId: b.companyId, isActive: false }).expect(200);
+    const res = await b.voucher(
+      { voucherType: 'sale', partyId: b.partyId, items: [{ itemId: b.itemId, qty: 1, rate: 10 }] },
+      400
+    );
+    expect(res.body.message).toMatch(/inactive/);
+  });
+});

@@ -91,7 +91,20 @@ async function findFinancialYear(companyId, date, session) {
  * Validates the request body and builds the voucher fields with totals
  * computed on the server (client totals are ignored).
  */
-async function buildVoucherData(companyId, body, session, { existingType } = {}) {
+async function buildVoucherData(companyId, body, session, { existingType, existing } = {}) {
+  // An edit may keep masters that were deactivated after the voucher was made.
+  const kept = new Set(
+    existing
+      ? [existing.partyId, existing.accountId, ...(existing.items || []).map((l) => l.itemId)]
+          .filter(Boolean)
+          .map(String)
+      : []
+  );
+  const ensureActive = (doc, label) => {
+    if (doc.isActive === false && !kept.has(String(doc._id))) {
+      throw bad(`${label} "${doc.name}" is inactive.`);
+    }
+  };
   const voucherType = existingType || body.voucherType;
   if (!Voucher.TYPES.includes(voucherType)) throw bad('Invalid voucher type.');
 
@@ -114,6 +127,7 @@ async function buildVoucherData(companyId, body, session, { existingType } = {})
     if (!mongoose.isValidObjectId(body.partyId)) throw bad('Please select a party.');
     const party = await Party.findOne({ _id: body.partyId, companyId }).session(session || null);
     if (!party) throw bad('Selected party was not found.');
+    ensureActive(party, 'Party');
     data.partyId = party._id;
     data.partyName = party.name;
   } else {
@@ -136,6 +150,7 @@ async function buildVoucherData(companyId, body, session, { existingType } = {})
     data.items = lines.map((l) => {
       const item = byId.get(String(l.itemId));
       if (!item) throw bad('An item in this voucher was not found.');
+      ensureActive(item, 'Item');
       const qty = Number(l.qty);
       const rate = Number(l.rate);
       const taxPercent = Number(l.taxPercent ?? 0);
@@ -177,6 +192,7 @@ async function buildVoucherData(companyId, body, session, { existingType } = {})
         groupName: { $in: CASH_BANK_GROUPS },
       }).session(session || null);
       if (!account) throw bad('Cash/Bank account was not found.');
+      ensureActive(account, 'Account');
       if (String(account._id) === String(data.partyId)) {
         throw bad('Party and cash/bank account must be different.');
       }
@@ -290,7 +306,7 @@ async function updateVoucher(companyId, id, body) {
       throw new ApiError(409, 'This order is already converted and cannot be edited.', 'CONFLICT');
     }
 
-    const data = await buildVoucherData(companyId, body, session, { existingType: voucher.voucherType });
+    const data = await buildVoucherData(companyId, body, session, { existingType: voucher.voucherType, existing: voucher });
     if (String(data.financialYearId) !== String(voucher.financialYearId || data.financialYearId)) {
       throw bad('Date cannot be moved to a different financial year.');
     }

@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const express = require('express');
+const { ensureDefaults } = require('../services/masterDefaults');
 const mongoose = require('mongoose');
 
 const Company = require('../models/Company');
@@ -192,6 +193,7 @@ router.post('/companies', async (req, res, next) => {
       ...buildFinancialYear(startYear),
       isActive: true,
     });
+    await ensureDefaults(company._id);
 
     res.status(201).json({ data: company, financialYears: [fy] });
   } catch (err) {
